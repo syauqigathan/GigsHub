@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS pembayaran (
     total_akhir DOUBLE NOT NULL,
     referensi_gateway VARCHAR(255) NULL,
     status_gateway ENUM('PENDING', 'SETTLEMENT', 'EXPIRED') NOT NULL DEFAULT 'PENDING',
-    kode_eticket VARCHAR(50) UNIQUE NULL,
+    kode_eticket VARCHAR(100) UNIQUE NULL,
     sudah_checkin BOOLEAN NOT NULL DEFAULT FALSE,
     CONSTRAINT fk_pembayaran_pesanan FOREIGN KEY (id_pesanan) REFERENCES pesanan(id_pesanan),
     CONSTRAINT fk_pembayaran_promo FOREIGN KEY (kode_promo) REFERENCES promosi(kode_promo)
