@@ -1,12 +1,11 @@
-package service;
+// package service;
 
-import interfaces.Crud;
+// import interfaces.Crud;
 
-public class KelolaKonser implements Crud<Konser, String>{
-    @Override 
-    public boolean tambah(konser k) {
-        
-    }
+// public class KelolaKonser implements Crud<Konser, String>{
+// @Override
+// public boolean tambah(konser k) {
 
+// }
 
-}
+// }
