@@ -5,11 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GigsHub — Live Concert Ticketing</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Leaflet.js (OpenStreetMap) -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <!-- Lenis Smooth Scroll -->
-  <script src="https://unpkg.com/lenis@1.1.18/dist/lenis.min.js"></script>
+  <!-- Lenis Smooth Scroll, QR Code Generator & QR Scanner -->
+  <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+  <!-- Leaflet.js (OpenStreetMap) dimuat terakhir agar window.L tidak tertimpa -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     * { box-sizing: border-box; border-radius: 0 !important; }
     body {
@@ -31,11 +33,9 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-variant-numeric: tabular-nums;
     }
-    .ease-out-expo {
-      transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
-    }
+    .ease-out-expo { transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
 
-    /* Scroll-Dive Sticky Hero (2-Phase Concert Experience) */
+    /* Scroll-Dive Sticky Hero */
     .hero-dive { height: 260vh; position: relative; background: #080808; }
     .hero-sticky {
       position: sticky; top: 0; height: 100vh; overflow: hidden;
@@ -84,6 +84,7 @@
 
     /* Leaflet Dark Theme Overrides */
     .leaflet-container { background: #0b0d10; font-family: ui-monospace, monospace; }
+    .leaflet-tile-pane { filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(92%) saturate(70%); }
     .leaflet-popup-content-wrapper, .leaflet-popup-tip {
       background: #080808 !important; color: #f5f3ee !important;
       border: 1px solid #3a3a3a; box-shadow: none !important;
@@ -104,7 +105,7 @@
   <div id="scroll-progress" class="fixed top-0 left-0 h-[2px] w-0 bg-gradient-to-r from-[#5487f5] via-[#ea4c9b] to-[#59bf83] z-50 transition-[width] duration-75"></div>
 
   <!-- STICKY BLURRED NAVBAR -->
-  <header class="fixed top-0 left-0 right-0 z-40 border-b border-[#232323] bg-[#080808]/80 backdrop-blur-md">
+  <header class="fixed top-0 left-0 right-0 z-40 border-b border-[#232323] bg-[#080808]/85 backdrop-blur-md">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
       <a href="#top" class="flex items-center gap-3 group">
         <span class="inline-flex items-center justify-center w-9 h-9 bg-transparent border-2 border-[#f5f3ee] text-[#f5f3ee] font-display text-xl group-hover:bg-[#f5f3ee] group-hover:text-[#080808] ease-out-expo">
@@ -112,16 +113,24 @@
         </span>
         <div class="leading-none">
           <span class="font-display text-lg tracking-tight block">GIGSHUB</span>
-          <span class="font-mono-tech text-[10px] tracking-[0.2em] text-[#92928f]">LIVE // INDONESIAN STAGES</span>
+          <span id="nav-subtitle" class="font-mono-tech text-[10px] tracking-[0.2em] text-[#92928f]">LIVE // INDONESIAN STAGES</span>
         </div>
       </a>
 
-      <nav class="hidden md:flex items-center gap-7 text-xs font-mono-tech uppercase tracking-wider text-[#a6a6a3]">
+      <!-- BUYER / PUBLIC NAV -->
+      <nav id="nav-buyer-links" class="hidden md:flex items-center gap-7 text-xs font-mono-tech uppercase tracking-wider text-[#a6a6a3]">
         <a href="#concerts" class="hover:text-[#f5f3ee] ease-out-expo">Lineup</a>
         <a href="#map-section" class="hover:text-[#f5f3ee] ease-out-expo">Venue Map</a>
         <a href="#architecture" class="hover:text-[#f5f3ee] ease-out-expo">System</a>
-        <button id="nav-orders-btn" onclick="openOrdersDrawer()" class="hidden hover:text-[#59bf83] ease-out-expo uppercase">My Tickets</button>
-        <button id="nav-admin-btn" onclick="openAdminModal()" class="hidden text-[#ea4c9b] hover:text-[#f5f3ee] ease-out-expo uppercase">Admin Panel</button>
+        <button id="nav-orders-btn" onclick="openOrdersDrawer()" class="hidden text-[#59bf83] hover:text-[#f5f3ee] ease-out-expo uppercase">My Tickets</button>
+      </nav>
+
+      <!-- ADMIN NAV (Muncul khusus saat login sebagai ADMIN) -->
+      <nav id="nav-admin-links" class="hidden md:flex items-center gap-6 text-xs font-mono-tech uppercase tracking-wider text-[#a6a6a3]">
+        <button onclick="switchAdminTab('concerts')" class="admin-nav-btn text-[#f5f3ee]" data-tab="concerts">Konser</button>
+        <button onclick="switchAdminTab('tickets')" class="admin-nav-btn hover:text-[#f5f3ee]" data-tab="tickets">Tiket</button>
+        <button onclick="switchAdminTab('promos')" class="admin-nav-btn hover:text-[#f5f3ee]" data-tab="promos">Promo</button>
+        <button onclick="switchAdminTab('checkin')" class="admin-nav-btn text-[#59bf83] hover:text-[#f5f3ee]" data-tab="checkin">Gate QR Scanner</button>
       </nav>
 
       <div class="flex items-center gap-3">
@@ -133,187 +142,406 @@
     </div>
   </header>
 
-  <!-- 1. SCROLL-DRIVEN PIXEL GIGSHUB -> STAGE ZOOM-IN -> DANCING CROWD -->
-  <section id="top" class="hero-dive">
-    <div class="hero-sticky pt-16">
-      <canvas id="crowd-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+  <!-- ========================================================================= -->
+  <!-- VIEW 1: PUBLIC / PEMBELI EXPERIENCE                                       -->
+  <!-- ========================================================================= -->
+  <div id="buyer-view">
+    <!-- 1. SCROLL-DRIVEN PIXEL GIGSHUB -> 3D STAGE -> ZOOM-IN -> 2D DANCING CROWD -->
+    <section id="top" class="hero-dive">
+      <div class="hero-sticky pt-16">
+        <canvas id="crowd-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
 
-      <!-- Top Centered Meta Pill -->
-      <div class="pointer-events-none relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 flex justify-center">
-        <div id="hero-top-pill" class="inline-flex items-center gap-3 px-4 py-1.5 border border-[#232323] bg-[#080808]/80 backdrop-blur-md text-[11px] font-mono-tech uppercase tracking-[0.2em] text-[#a6a6a3] ease-out-expo">
-          <span>BANDUNG · JAKARTA</span>
-          <span class="w-1.5 h-1.5 bg-[#59bf83]"></span>
-          <span class="text-[#59bf83]">LIVE CONCERT TICKETING</span>
+        <div class="pointer-events-none relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-5 flex justify-center">
+          <div id="hero-top-pill" class="inline-flex items-center gap-3 px-4 py-1.5 border border-[#232323] bg-[#080808]/80 backdrop-blur-md text-[11px] font-mono-tech uppercase tracking-[0.2em] text-[#a6a6a3] ease-out-expo">
+            <span>BANDUNG · JAKARTA</span>
+            <span class="w-1.5 h-1.5 bg-[#59bf83]"></span>
+            <span class="text-[#59bf83]">LIVE CONCERT TICKETING</span>
+          </div>
+        </div>
+
+        <div id="hero-headline-wrap" class="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 my-auto opacity-0 scale-95 pointer-events-none">
+          <div class="font-mono-tech text-xs uppercase tracking-[0.25em] text-[#ea4c9b] mb-3">
+            BANDUNG · JAKARTA · ALL-IN PRICING
+          </div>
+          <h1 class="font-display text-5xl sm:text-8xl lg:text-[7rem] text-[#f5f3ee] max-w-6xl">
+            FEEL THE CROWD.<br/>OWN THE NIGHT.
+          </h1>
+          <div class="mt-8 flex flex-wrap items-center gap-3">
+            <a href="#concerts" class="font-mono-tech text-xs uppercase tracking-widest px-6 py-3.5 bg-[#f5f3ee] text-[#080808] hover:bg-[#5487f5] ease-out-expo">
+              Explore Lineup &rarr;
+            </a>
+            <a href="#map-section" class="font-mono-tech text-xs uppercase tracking-widest px-6 py-3.5 border border-[#f5f3ee]/40 bg-[#080808]/60 backdrop-blur-sm text-[#f5f3ee] hover:border-[#f5f3ee] ease-out-expo">
+              Nearest Stage
+            </a>
+          </div>
+        </div>
+
+        <div class="relative z-20 border-t border-[#232323] bg-[#080808]/85 backdrop-blur-md">
+          <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+            <div class="hidden sm:flex items-center gap-4 font-mono-tech text-xs text-[#a6a6a3]">
+              <span>NEXT: <strong id="next-show-name" class="text-[#f5f3ee]">LOADING...</strong></span>
+              <span class="text-[#3a3a3a]">|</span>
+              <span>
+                <strong id="cd-days" class="text-[#5487f5]">00</strong>D
+                <strong id="cd-hours" class="text-[#f5f3ee] ml-1">00</strong>H
+                <strong id="cd-mins" class="text-[#f5f3ee] ml-1">00</strong>M
+                <strong id="cd-secs" class="text-[#ea4c9b] ml-1">00</strong>S
+              </span>
+            </div>
+
+            <div id="scroll-cue" class="mx-auto sm:mx-0 flex items-center gap-2.5 font-mono-tech text-[10px] tracking-[0.22em] text-[#a6a6a3] uppercase ease-out-expo">
+              <span class="w-1.5 h-3 bg-[#59bf83] animate-bounce inline-block"></span>
+              <span>Scroll Untuk Masuk Panggung</span>
+            </div>
+
+            <a href="#marquee-section" class="font-mono-tech text-[11px] uppercase tracking-wider px-3.5 py-2 border border-[#3a3a3a] bg-[#101010] text-[#f5f3ee] hover:border-[#59bf83] hover:text-[#59bf83] ease-out-expo">
+              Skip &darr;
+            </a>
+          </div>
         </div>
       </div>
+    </section>
 
-      <!-- ZOOM-IN STAGE HERO (Muncul saat scroll zoom-in ke panggung & crowd joget) -->
-      <div id="hero-headline-wrap" class="relative z-10 max-w-7xl w-full mx-auto px-4 sm:px-6 my-auto opacity-0 scale-95 pointer-events-none">
-        <div class="font-mono-tech text-xs uppercase tracking-[0.25em] text-[#ea4c9b] mb-3">
-          BANDUNG · JAKARTA · ALL-IN PRICING
-        </div>
-        <h1 class="font-display text-5xl sm:text-8xl lg:text-[7rem] text-[#f5f3ee] max-w-6xl">
-          FEEL THE CROWD.<br/>OWN THE NIGHT.
-        </h1>
-        <div class="mt-8 flex flex-wrap items-center gap-3">
-          <a href="#concerts" class="font-mono-tech text-xs uppercase tracking-widest px-6 py-3.5 bg-[#f5f3ee] text-[#080808] hover:bg-[#5487f5] ease-out-expo">
-            Explore Lineup &rarr;
-          </a>
-          <a href="#map-section" class="font-mono-tech text-xs uppercase tracking-widest px-6 py-3.5 border border-[#f5f3ee]/40 bg-[#080808]/60 backdrop-blur-sm text-[#f5f3ee] hover:border-[#f5f3ee] ease-out-expo">
-            Nearest Stage
-          </a>
-        </div>
-      </div>
+    <!-- 2. DYNAMIC AUTO-SCROLLING MARQUEE -->
+    <section id="marquee-section" class="marquee-wrap bg-[#f5f3ee] text-[#080808] border-y border-[#c9c9c4] overflow-hidden py-5">
+      <div id="marquee-track" class="marquee-track font-display text-3xl sm:text-5xl tracking-tight"></div>
+    </section>
 
-      <!-- Bottom HUD: Countdown + Scroll Cue + Skip -->
-      <div class="relative z-20 border-t border-[#232323] bg-[#080808]/85 backdrop-blur-md">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <div class="hidden sm:flex items-center gap-4 font-mono-tech text-xs text-[#a6a6a3]">
-            <span>NEXT: <strong id="next-show-name" class="text-[#f5f3ee]">BANDUNG INDIE FEST</strong></span>
-            <span class="text-[#3a3a3a]">|</span>
-            <span>
-              <strong id="cd-days" class="text-[#5487f5]">00</strong>D
-              <strong id="cd-hours" class="text-[#f5f3ee] ml-1">00</strong>H
-              <strong id="cd-mins" class="text-[#f5f3ee] ml-1">00</strong>M
-              <strong id="cd-secs" class="text-[#ea4c9b] ml-1">00</strong>S
-            </span>
+    <!-- 3. EDITORIAL LINEUP SECTION -->
+    <section id="concerts" class="bg-[#080808] py-16 sm:py-24 border-b border-[#232323]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="reveal flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
+          <div>
+            <div class="font-mono-tech text-xs uppercase tracking-[0.18em] text-[#92928f] mb-3">[ 01 // LIVE FROM MYSQL ]</div>
+            <h2 class="font-display text-4xl sm:text-6xl lg:text-7xl">PICK A STAGE<br/>WORTH THE NIGHT.</h2>
           </div>
 
-          <div id="scroll-cue" class="mx-auto sm:mx-0 flex items-center gap-2.5 font-mono-tech text-[10px] tracking-[0.22em] text-[#a6a6a3] uppercase ease-out-expo">
-            <span class="w-1.5 h-3 bg-[#59bf83] animate-bounce inline-block"></span>
-            <span>Scroll Untuk Masuk Panggung</span>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="filterConcerts('ALL', this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#f5f3ee] bg-[#f5f3ee] text-[#080808] ease-out-expo">All</button>
+            <button onclick="filterConcerts('Bandung', this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#232323] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee] ease-out-expo">Bandung</button>
+            <button onclick="filterConcerts('Jakarta', this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#232323] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee] ease-out-expo">Jakarta</button>
+            <button onclick="sortNearest(this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#59bf83] text-[#59bf83] hover:bg-[#59bf83] hover:text-[#080808] ease-out-expo">&#9678; Nearest (Haversine)</button>
           </div>
+        </div>
 
-          <a href="#marquee-section" class="font-mono-tech text-[11px] uppercase tracking-wider px-3.5 py-2 border border-[#3a3a3a] bg-[#101010] text-[#f5f3ee] hover:border-[#59bf83] hover:text-[#59bf83] ease-out-expo">
-            Skip &darr;
-          </a>
+        <div id="concert-list" class="border-t border-[#232323]">
+          <div class="py-10 font-mono-tech text-xs text-[#92928f]">Memuat data konser dari gigshub_db...</div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- 2. AUTO-SCROLLING MARQUEE -->
-  <section id="marquee-section" class="marquee-wrap bg-[#f5f3ee] text-[#080808] border-y border-[#c9c9c4] overflow-hidden py-5">
-    <div id="marquee-track" class="marquee-track font-display text-3xl sm:text-5xl tracking-tight">
-      <div class="flex items-center shrink-0">
-        <span class="mx-6">BANDUNG INDIE FEST 2026</span><span class="text-[#5487f5]">//</span>
-        <span class="mx-6">JAKARTA NIGHT LIVE</span><span class="text-[#ea4c9b]">//</span>
-        <span class="mx-6">GIGSHUB LIVE TICKETING</span><span class="text-[#59bf83]">//</span>
-        <span class="mx-6">ALL-IN PRICING</span><span class="text-[#ffb547]">//</span>
-      </div>
-      <div class="flex items-center shrink-0" aria-hidden="true">
-        <span class="mx-6">BANDUNG INDIE FEST 2026</span><span class="text-[#5487f5]">//</span>
-        <span class="mx-6">JAKARTA NIGHT LIVE</span><span class="text-[#ea4c9b]">//</span>
-        <span class="mx-6">GIGSHUB LIVE TICKETING</span><span class="text-[#59bf83]">//</span>
-        <span class="mx-6">ALL-IN PRICING</span><span class="text-[#ffb547]">//</span>
-      </div>
-    </div>
-  </section>
+    <!-- 4. OPENSTREETMAP (LEAFLET) VENUE PIN POINTS -->
+    <section id="map-section" class="bg-[#080808] py-16 sm:py-24 border-b border-[#232323]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6">
+        <div class="reveal mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <div class="font-mono-tech text-xs uppercase tracking-[0.18em] text-[#92928f] mb-3">[ 02 // OPENSTREETMAP + HAVERSINE ]</div>
+            <h2 class="font-display text-4xl sm:text-6xl">VENUE PIN POINTS.</h2>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="detectBrowserGPS()" class="font-mono-tech text-xs px-3.5 py-2 border border-[#59bf83] text-[#59bf83] hover:bg-[#59bf83] hover:text-[#080808] ease-out-expo">&#9678; Detect My GPS</button>
+            <button onclick="setManualCoords('Bandung', -6.9175, 107.6191)" class="font-mono-tech text-xs px-3 py-2 border border-[#3a3a3a] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee]">Bandung</button>
+            <button onclick="setManualCoords('Jakarta', -6.2088, 106.8456)" class="font-mono-tech text-xs px-3 py-2 border border-[#3a3a3a] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee]">Jakarta</button>
+          </div>
+        </div>
 
-  <!-- 3. EDITORIAL LINEUP SECTION (DATA LIVE DARI MYSQL) -->
-  <section id="concerts" class="bg-[#080808] py-16 sm:py-24 border-b border-[#232323]">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6">
-      <div class="reveal flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
+        <div class="reveal grid grid-cols-1 lg:grid-cols-3 border border-[#232323]">
+          <div class="lg:col-span-2 relative h-[380px] sm:h-[440px] border-b lg:border-b-0 lg:border-r border-[#232323]">
+            <div id="leaflet-map" class="w-full h-full z-10"></div>
+          </div>
+          <div id="pin-detail" class="p-6 flex flex-col justify-between bg-[#121212]">
+            <div class="font-mono-tech text-xs text-[#92928f]">Klik pin konser di peta untuk melihat detail venue &amp; jarak Haversine.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. ARCHITECTURE ACCORDION -->
+    <section id="architecture" class="bg-[#f5f3ee] text-[#080808] py-16 sm:py-24 border-b border-[#dcdcd7]">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10">
+        <div class="lg:col-span-5 reveal">
+          <div class="font-mono-tech text-xs uppercase tracking-[0.18em] text-[#5a5a57] mb-3">[ 03 // JAVA + MYSQL ENGINE ]</div>
+          <h2 class="font-display text-4xl sm:text-6xl">ALL-IN PRICING.<br/>NO HIDDEN FEES.</h2>
+          <p class="text-sm sm:text-base text-[#4a4a47] mt-4 leading-relaxed">
+            Terhubung langsung ke 6 kelas service Java dan MySQL gigshub_db dengan kuota atomik dan QR E-Ticket.
+          </p>
+        </div>
+        <div class="lg:col-span-7 border-t border-[#c9c9c4] reveal">
+          <div class="accordion-item border-b border-[#c9c9c4]" data-open="true">
+            <button onclick="toggleAccordion(this)" class="accordion-trigger w-full py-5 flex items-center justify-between text-left gap-4 ease-out-expo">
+              <span class="font-display text-xl sm:text-2xl">01. ATOMIC QUOTA LOCK (NO OVERSELLING)</span>
+              <span class="accordion-icon font-mono-tech text-lg ease-out-expo">&rsaquo;</span>
+            </button>
+            <div class="accordion-body pb-5 text-sm text-[#4a4a47] leading-relaxed">
+              KelolaPesanan.tambah() menggunakan transaksi atomik setAutoCommit(false) &amp; rollback() di MySQL sehingga stok tiket selalu presisi.
+            </div>
+          </div>
+          <div class="accordion-item border-b border-[#c9c9c4]" data-open="false">
+            <button onclick="toggleAccordion(this)" class="accordion-trigger w-full py-5 flex items-center justify-between text-left gap-4 ease-out-expo">
+              <span class="font-display text-xl sm:text-2xl">02. LIVE QR E-TICKET &amp; GATE SCANNER</span>
+              <span class="accordion-icon font-mono-tech text-lg ease-out-expo">&rsaquo;</span>
+            </button>
+            <div class="accordion-body hidden pb-5 text-sm text-[#4a4a47] leading-relaxed">
+              Setiap transaksi LUNAS menerbitkan QR Code E-Ticket yang bisa langsung di-scan menggunakan kamera oleh Admin di pintu masuk konser.
+            </div>
+          </div>
+          <div class="accordion-item border-b border-[#c9c9c4]" data-open="false">
+            <button onclick="toggleAccordion(this)" class="accordion-trigger w-full py-5 flex items-center justify-between text-left gap-4 ease-out-expo">
+              <span class="font-display text-xl sm:text-2xl">03. QRIS &amp; VIRTUAL ACCOUNT POLYMORPHISM</span>
+              <span class="accordion-icon font-mono-tech text-lg ease-out-expo">&rsaquo;</span>
+            </button>
+            <div class="accordion-body hidden pb-5 text-sm text-[#4a4a47] leading-relaxed">
+              Didukung kontrak MetodePembayaran (PembayaranQRIS &amp; PembayaranVA) yang siap dihubungkan ke Midtrans / Xendit Sandbox.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="bg-[#080808] py-10 px-4 sm:px-6 text-xs font-mono-tech text-[#92928f]">
+      <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>GIGSHUB // DS-48-03 · SYAUQI · RAI · IRFAN</div>
+        <div>POWERED BY JAVA OOP · MYSQL · OPENSTREETMAP</div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- VIEW 2: DEDICATED FULL-PAGE ADMIN COMMAND CENTER (KHUSUS ROLE ADMIN)      -->
+  <!-- ========================================================================= -->
+  <div id="admin-view" class="hidden min-h-screen pt-24 pb-20 px-4 sm:px-6 bg-[#080808]">
+    <div class="max-w-7xl mx-auto space-y-8">
+      <!-- Admin Header & Mobile Tabs -->
+      <div class="border-b border-[#232323] pb-6 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
         <div>
-          <div class="font-mono-tech text-xs uppercase tracking-[0.18em] text-[#92928f] mb-3">[ 01 // LIVE FROM MYSQL ]</div>
-          <h2 class="font-display text-4xl sm:text-6xl lg:text-7xl">PICK A STAGE<br/>WORTH THE NIGHT.</h2>
+          <div class="font-mono-tech text-xs uppercase tracking-[0.22em] text-[#ea4c9b] mb-2">ADMIN COMMAND CENTER // NO BUYER MODE</div>
+          <h1 class="font-display text-4xl sm:text-6xl">MANAGE GIGSHUB.</h1>
+          <p id="admin-welcome" class="font-mono-tech text-xs text-[#a6a6a3] mt-2"></p>
         </div>
-
         <div class="flex flex-wrap gap-2">
-          <button onclick="filterConcerts('ALL', this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#f5f3ee] bg-[#f5f3ee] text-[#080808] ease-out-expo">All</button>
-          <button onclick="filterConcerts('Bandung', this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#232323] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee] ease-out-expo">Bandung</button>
-          <button onclick="filterConcerts('Jakarta', this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#232323] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee] ease-out-expo">Jakarta</button>
-          <button onclick="sortNearest(this)" class="filter-btn font-mono-tech text-xs uppercase tracking-wider px-4 py-2.5 border border-[#59bf83] text-[#59bf83] hover:bg-[#59bf83] hover:text-[#080808] ease-out-expo">&#9678; Nearest (Haversine)</button>
+          <button onclick="switchAdminTab('concerts')" data-tab="concerts" class="admin-tab-btn font-mono-tech text-xs uppercase px-4 py-2.5 border border-[#f5f3ee] bg-[#f5f3ee] text-[#080808]">01. Konser</button>
+          <button onclick="switchAdminTab('tickets')" data-tab="tickets" class="admin-tab-btn font-mono-tech text-xs uppercase px-4 py-2.5 border border-[#232323] text-[#a6a6a3] hover:border-[#f5f3ee]">02. Tiket</button>
+          <button onclick="switchAdminTab('promos')" data-tab="promos" class="admin-tab-btn font-mono-tech text-xs uppercase px-4 py-2.5 border border-[#232323] text-[#a6a6a3] hover:border-[#f5f3ee]">03. Promo</button>
+          <button onclick="switchAdminTab('checkin')" data-tab="checkin" class="admin-tab-btn font-mono-tech text-xs uppercase px-4 py-2.5 border border-[#59bf83] text-[#59bf83] hover:bg-[#59bf83] hover:text-[#080808]">04. Gate QR Scanner</button>
         </div>
       </div>
 
-      <div id="concert-list" class="border-t border-[#232323]">
-        <div class="py-10 font-mono-tech text-xs text-[#92928f]">Memuat data konser dari gigshub_db...</div>
-      </div>
-    </div>
-  </section>
+      <!-- ADMIN TAB 1: KELOLA KONSER (AUTO-ID + INTERACTIVE MAP PICKER + EDIT/DELETE) -->
+      <div id="admin-tab-concerts" class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="lg:col-span-6 border border-[#232323] bg-[#101010] p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-[#232323] pb-3">
+            <h2 id="ac-form-title" class="font-display text-2xl text-[#5487f5]">TAMBAH KONSER BARU</h2>
+            <button id="ac-cancel-edit" onclick="resetConcertForm()" class="hidden font-mono-tech text-[11px] px-2.5 py-1 border border-[#3a3a3a] text-[#a6a6a3]">BATAL EDIT</button>
+          </div>
+          <input type="hidden" id="ac-id" value="" />
+          <div class="font-mono-tech text-[11px] text-[#59bf83]">ID Konser dibuat otomatis oleh sistem (mis. KSR-003).</div>
 
-  <!-- 4. REAL OPENSTREETMAP (LEAFLET.JS) VENUE PIN POINTS -->
-  <section id="map-section" class="bg-[#080808] py-16 sm:py-24 border-b border-[#232323]">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6">
-      <div class="reveal mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <div class="font-mono-tech text-xs uppercase tracking-[0.18em] text-[#92928f] mb-3">[ 02 // OPENSTREETMAP + HAVERSINE ]</div>
-          <h2 class="font-display text-4xl sm:text-6xl">VENUE PIN POINTS.</h2>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <button onclick="detectBrowserGPS()" class="font-mono-tech text-xs px-3.5 py-2 border border-[#59bf83] text-[#59bf83] hover:bg-[#59bf83] hover:text-[#080808] ease-out-expo">
-            &#9678; Detect My GPS
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">NAMA KONSER</label>
+              <input id="ac-nama" type="text" placeholder="Bandung Soundfest 2026" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs focus:outline-none focus:border-[#5487f5]" />
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">ARTIS / LINEUP</label>
+              <input id="ac-artis" type="text" placeholder="Hindia & Reality Club" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs focus:outline-none focus:border-[#5487f5]" />
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">TANGGAL KONSER</label>
+              <input id="ac-tgl" type="date" value="2027-01-20" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs focus:outline-none focus:border-[#5487f5]" />
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">KOTA</label>
+              <input id="ac-kota" type="text" placeholder="Bandung" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs focus:outline-none focus:border-[#5487f5]" />
+            </div>
+            <div class="sm:col-span-2">
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">ALAMAT VENUE</label>
+              <input id="ac-venue" type="text" placeholder="Eldorado Dome, Jl. Dr. Setiabudi" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs focus:outline-none focus:border-[#5487f5]" />
+            </div>
+          </div>
+
+          <!-- MAP PICKER -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="font-mono-tech text-[10px] uppercase text-[#59bf83]">PILIH LOKASI VENUE DI PETA (KLIK PETA)</label>
+              <span id="ac-coords-preview" class="font-mono-tech text-[11px] text-[#a6a6a3]">-6.9175, 107.6191</span>
+            </div>
+            <div id="admin-picker-map" class="w-full h-[220px] border border-[#2a2a2a] z-10"></div>
+            <input type="hidden" id="ac-lat" value="-6.9175" />
+            <input type="hidden" id="ac-lon" value="107.6191" />
+          </div>
+
+          <div id="adm-concert-msg" class="font-mono-tech text-xs min-h-[16px]"></div>
+          <button onclick="submitAdminConcert()" class="w-full py-3.5 bg-[#5487f5] text-[#080808] font-mono-tech text-xs uppercase tracking-widest font-bold hover:bg-[#f5f3ee] ease-out-expo">
+            Simpan Konser ke MySQL &rarr;
           </button>
-          <button onclick="setManualCoords('Bandung', -6.9175, 107.6191)" class="font-mono-tech text-xs px-3 py-2 border border-[#3a3a3a] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee]">Bandung</button>
-          <button onclick="setManualCoords('Jakarta', -6.2088, 106.8456)" class="font-mono-tech text-xs px-3 py-2 border border-[#3a3a3a] text-[#a6a6a3] hover:border-[#f5f3ee] hover:text-[#f5f3ee]">Jakarta</button>
+        </div>
+
+        <div class="lg:col-span-6 space-y-4">
+          <div class="font-mono-tech text-xs uppercase text-[#92928f]">DAFTAR KONSER DI DATABASE</div>
+          <div id="admin-concert-list" class="space-y-3"></div>
         </div>
       </div>
 
-      <div class="reveal grid grid-cols-1 lg:grid-cols-3 border border-[#232323]">
-        <div class="lg:col-span-2 relative h-[380px] sm:h-[440px] border-b lg:border-b-0 lg:border-r border-[#232323]">
-          <div id="leaflet-map" class="w-full h-full z-10"></div>
-        </div>
-        <div id="pin-detail" class="p-6 flex flex-col justify-between bg-[#121212]">
-          <div class="font-mono-tech text-xs text-[#92928f]">Klik pin konser di peta untuk melihat detail venue &amp; jarak Haversine.</div>
-        </div>
-      </div>
-    </div>
-  </section>
+      <!-- ADMIN TAB 2: KELOLA TIKET (AUTO-ID + EDIT/DELETE) -->
+      <div id="admin-tab-tickets" class="hidden grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="lg:col-span-5 border border-[#232323] bg-[#101010] p-6 space-y-4">
+          <div class="flex items-center justify-between border-b border-[#232323] pb-3">
+            <h2 id="at-form-title" class="font-display text-2xl text-[#ea4c9b]">TAMBAH TIKET KONSER</h2>
+            <button id="at-cancel-edit" onclick="resetTicketForm()" class="hidden font-mono-tech text-[11px] px-2.5 py-1 border border-[#3a3a3a] text-[#a6a6a3]">BATAL EDIT</button>
+          </div>
+          <input type="hidden" id="at-id" value="" />
+          <div class="font-mono-tech text-[11px] text-[#59bf83]">ID Tiket otomatis (VIP-xxx / FES-xxx).</div>
 
-  <!-- 5. ARCHITECTURE ACCORDION -->
-  <section id="architecture" class="bg-[#f5f3ee] text-[#080808] py-16 sm:py-24 border-b border-[#dcdcd7]">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10">
-      <div class="lg:col-span-5 reveal">
-        <div class="font-mono-tech text-xs uppercase tracking-[0.18em] text-[#5a5a57] mb-3">[ 03 // JAVA + MYSQL ENGINE ]</div>
-        <h2 class="font-display text-4xl sm:text-6xl">ALL-IN PRICING.<br/>NO HIDDEN FEES.</h2>
-        <p class="text-sm sm:text-base text-[#4a4a47] mt-4 leading-relaxed">
-          Terhubung langsung ke 6 kelas service Java (`KelolaKonser`, `KelolaTiket`, `KelolaAkun`, `KelolaPesanan`, `KelolaPromo`, `KelolaPembayaran`) dan MySQL `gigshub_db`.
-        </p>
-      </div>
-      <div class="lg:col-span-7 border-t border-[#c9c9c4] reveal">
-        <div class="accordion-item border-b border-[#c9c9c4]" data-open="true">
-          <button onclick="toggleAccordion(this)" class="accordion-trigger w-full py-5 flex items-center justify-between text-left gap-4 ease-out-expo">
-            <span class="font-display text-xl sm:text-2xl">01. ATOMIC QUOTA LOCK (NO OVERSELLING)</span>
-            <span class="accordion-icon font-mono-tech text-lg ease-out-expo">&rsaquo;</span>
+          <div>
+            <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">PILIH KONSER</label>
+            <select id="at-konser" onchange="renderAdminTickets()" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs"></select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">KATEGORI</label>
+              <select id="at-kategori" onchange="toggleTicketCategoryFields()" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs">
+                <option value="FESTIVAL">FESTIVAL</option>
+                <option value="VIP">VIP</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">HARGA (RP)</label>
+              <input id="at-harga" type="number" value="500000" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">KUOTA MAKSIMAL</label>
+              <input id="at-kuota" type="number" value="100" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
+            </div>
+            <div id="at-fest-field">
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">GATE MASUK</label>
+              <input id="at-gate" type="text" placeholder="Gate 1" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs" />
+            </div>
+          </div>
+          <div id="at-vip-fields" class="hidden grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">BLOK / NOMOR KURSI</label>
+              <input id="at-kursi" type="text" placeholder="Blok V1-V40" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs" />
+            </div>
+            <div class="flex items-end pb-2">
+              <label class="flex items-center gap-2 font-mono-tech text-xs cursor-pointer">
+                <input id="at-backstage" type="checkbox" checked class="accent-[#ea4c9b]" /> Akses Backstage
+              </label>
+            </div>
+          </div>
+
+          <div id="adm-ticket-msg" class="font-mono-tech text-xs min-h-[16px]"></div>
+          <button onclick="submitAdminTicket()" class="w-full py-3.5 bg-[#ea4c9b] text-[#080808] font-mono-tech text-xs uppercase tracking-widest font-bold hover:bg-[#f5f3ee] ease-out-expo">
+            Simpan Tiket ke MySQL &rarr;
           </button>
-          <div class="accordion-body pb-5 text-sm text-[#4a4a47] leading-relaxed">
-            `KelolaPesanan.tambah()` menggunakan transaksi atomik `setAutoCommit(false)` dan `rollback()` di MySQL sehingga kuota tiket selalu presisi.
+        </div>
+
+        <div class="lg:col-span-7 space-y-4">
+          <div class="font-mono-tech text-xs uppercase text-[#92928f]">DAFTAR TIKET KONSER TERPILIH</div>
+          <div id="admin-ticket-list" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- ADMIN TAB 3: KELOLA PROMO -->
+      <div id="admin-tab-promos" class="hidden grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="lg:col-span-5 border border-[#232323] bg-[#101010] p-6 space-y-4">
+          <h2 class="font-display text-2xl text-[#ffb547] border-b border-[#232323] pb-3">BUAT PROMO BARU</h2>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">KODE PROMO</label>
+              <input id="ap-kode" type="text" placeholder="PROMO20" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs uppercase" />
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">JENIS DISKON</label>
+              <select id="ap-jenis" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs">
+                <option value="POTONGAN_TETAP">Potongan Tetap (Rp)</option>
+                <option value="EARLY_BIRD">Early Bird (Persen, mis 0.2)</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">DESKRIPSI</label>
+            <input id="ap-desc" type="text" placeholder="Potongan Rp 50.000 Semua Konser" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">TARGET KONSER</label>
+              <select id="ap-konser" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] text-xs"></select>
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">NILAI (0.20 / 50000)</label>
+              <input id="ap-nilai" type="number" step="any" value="50000" class="w-full px-3 py-2.5 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">MAX KUOTA</label>
+              <input id="ap-max" type="number" value="50" class="w-full px-3 py-2 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">MULAI</label>
+              <input id="ap-mulai" type="date" value="2026-11-01" class="w-full px-2 py-2 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
+            </div>
+            <div>
+              <label class="block font-mono-tech text-[10px] text-[#92928f] mb-1">SELESAI</label>
+              <input id="ap-selesai" type="date" value="2027-02-28" class="w-full px-2 py-2 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
+            </div>
+          </div>
+          <div id="adm-promo-msg" class="font-mono-tech text-xs min-h-[16px]"></div>
+          <button onclick="submitAdminPromo()" class="w-full py-3.5 bg-[#ffb547] text-[#080808] font-mono-tech text-xs uppercase tracking-widest font-bold hover:bg-[#f5f3ee] ease-out-expo">
+            Simpan Promo ke MySQL &rarr;
+          </button>
+        </div>
+
+        <div class="lg:col-span-7 space-y-4">
+          <div class="font-mono-tech text-xs uppercase text-[#92928f]">DAFTAR PROMO AKTIF DI DATABASE</div>
+          <div id="admin-promo-list" class="space-y-3"></div>
+        </div>
+      </div>
+
+      <!-- ADMIN TAB 4: GATE CHECK-IN (CAMERA QR SCANNER + UPLOAD QR + MANUAL) -->
+      <div id="admin-tab-checkin" class="hidden grid-cols-1 lg:grid-cols-12 gap-8">
+        <div class="lg:col-span-6 border border-[#232323] bg-[#101010] p-6 space-y-4">
+          <h2 class="font-display text-2xl text-[#59bf83] border-b border-[#232323] pb-3">SCAN QR E-TICKET (KAMERA)</h2>
+          <div id="qr-reader" class="w-full bg-[#080808] border border-[#2a2a2a] min-h-[240px] flex items-center justify-center font-mono-tech text-xs text-[#92928f]">
+            Klik tombol di bawah untuk mengaktifkan kamera scanner QR.
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-start-scan" onclick="startQrScanner()" class="flex-1 py-3 bg-[#59bf83] text-[#080808] font-mono-tech text-xs uppercase font-bold">Start Camera Scanner</button>
+            <button id="btn-stop-scan" onclick="stopQrScanner()" class="hidden flex-1 py-3 border border-[#ea4c9b] text-[#ea4c9b] font-mono-tech text-xs uppercase font-bold">Stop Camera</button>
+            <label class="py-3 px-4 border border-[#3a3a3a] text-[#f5f3ee] font-mono-tech text-xs uppercase cursor-pointer hover:border-[#f5f3ee]">
+              Upload QR
+              <input type="file" accept="image/*" onchange="scanQrFile(this)" class="hidden" />
+            </label>
           </div>
         </div>
-        <div class="accordion-item border-b border-[#c9c9c4]" data-open="false">
-          <button onclick="toggleAccordion(this)" class="accordion-trigger w-full py-5 flex items-center justify-between text-left gap-4 ease-out-expo">
-            <span class="font-display text-xl sm:text-2xl">02. LIVE DYNAMIC E-TICKET (GATE CHECK-IN)</span>
-            <span class="accordion-icon font-mono-tech text-lg ease-out-expo">&rsaquo;</span>
-          </button>
-          <div class="accordion-body hidden pb-5 text-sm text-[#4a4a47] leading-relaxed">
-            Pembayaran sukses otomatis menerbitkan kode E-Ticket unik yang dapat divalidasi sekali pakai oleh Admin lewat `KelolaPembayaran.validasiCheckIn()`.
-          </div>
-        </div>
-        <div class="accordion-item border-b border-[#c9c9c4]" data-open="false">
-          <button onclick="toggleAccordion(this)" class="accordion-trigger w-full py-5 flex items-center justify-between text-left gap-4 ease-out-expo">
-            <span class="font-display text-xl sm:text-2xl">03. QRIS &amp; VIRTUAL ACCOUNT POLYMORPHISM</span>
-            <span class="accordion-icon font-mono-tech text-lg ease-out-expo">&rsaquo;</span>
-          </button>
-          <div class="accordion-body hidden pb-5 text-sm text-[#4a4a47] leading-relaxed">
-            Didukung kontrak interface `MetodePembayaran` (`PembayaranQRIS` &amp; `PembayaranVA`) yang siap disambungkan ke Midtrans / Xendit Sandbox.
+
+        <div class="lg:col-span-6 border border-[#232323] bg-[#101010] p-6 space-y-4 flex flex-col justify-between">
+          <div class="space-y-4">
+            <h2 class="font-display text-2xl border-b border-[#232323] pb-3">VALIDASI MANUAL / HASIL SCAN</h2>
+            <p class="font-mono-tech text-xs text-[#a6a6a3]">Hasil scan kamera atau upload gambar QR otomatis mengisi kolom ini dan memvalidasi ke MySQL.</p>
+            <div class="flex gap-2">
+              <input id="adm-eticket" type="text" placeholder="ETK-XXXXXXXX" class="flex-1 px-3.5 py-3 bg-[#080808] border border-[#3a3a3a] font-mono-tech text-sm uppercase focus:outline-none focus:border-[#59bf83]" />
+              <button onclick="submitCheckIn()" class="px-5 bg-[#f5f3ee] text-[#080808] font-mono-tech text-xs uppercase font-bold hover:bg-[#59bf83]">Validasi</button>
+            </div>
+            <div id="adm-checkin-msg" class="p-4 border border-[#232323] bg-[#080808] font-mono-tech text-xs min-h-[56px] text-[#92928f]">
+              Menunggu scan atau input kode E-Ticket...
+            </div>
           </div>
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
-  <footer class="bg-[#080808] py-10 px-4 sm:px-6 text-xs font-mono-tech text-[#92928f]">
-    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-      <div>GIGSHUB // DS-48-03 · SYAUQI · RAI · IRFAN</div>
-      <div>POWERED BY JAVA OOP · MYSQL · OPENSTREETMAP</div>
-    </div>
-  </footer>
+  <!-- ========================================================================= -->
+  <!-- DRAWERS & MODALS (SEMUA PAKAI data-lenis-prevent AGAR SCROLL TIDAK TEMBUS)-->
+  <!-- ========================================================================= -->
 
   <!-- CHECKOUT DRAWER -->
-  <div id="checkout-drawer" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm">
+  <div id="checkout-drawer" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm">
     <div onclick="closeDrawer('checkout-drawer')" class="absolute inset-0"></div>
-    <div class="drawer-panel absolute right-0 top-0 bottom-0 w-full max-w-lg bg-[#101010] border-l border-[#232323] flex flex-col justify-between overflow-y-auto">
+    <div data-lenis-prevent class="drawer-panel absolute right-0 top-0 bottom-0 w-full max-w-lg bg-[#101010] border-l border-[#232323] flex flex-col justify-between overflow-y-auto overscroll-contain">
       <div>
         <div class="p-6 border-b border-[#232323] flex items-center justify-between sticky top-0 bg-[#101010] z-10">
           <div>
@@ -349,10 +577,13 @@
           </div>
 
           <div>
-            <div class="font-mono-tech text-[11px] uppercase tracking-wider text-[#92928f] mb-2.5">4. METODE PEMBAYARAN</div>
-            <div class="grid grid-cols-2 gap-3">
-              <button onclick="selectMethod('QRIS', this)" class="method-btn p-3 border border-[#f5f3ee] bg-[#f5f3ee] text-[#080808] font-mono-tech text-xs text-left">QRIS INSTANT</button>
-              <button onclick="selectMethod('VA_ATM', this)" class="method-btn p-3 border border-[#3a3a3a] bg-[#080808] text-[#f5f3ee] font-mono-tech text-xs text-left">VA ATM (BCA)</button>
+            <div class="font-mono-tech text-[11px] uppercase tracking-wider text-[#92928f] mb-2.5">4. PAYMENT GATEWAY</div>
+            <div class="p-3.5 border border-[#5487f5]/50 bg-[#080808] flex items-center justify-between gap-3">
+              <div>
+                <div class="font-mono-tech text-xs text-[#f5f3ee] font-bold">MIDTRANS SNAP</div>
+                <div class="font-mono-tech text-[10px] text-[#a6a6a3] mt-0.5">QRIS · Virtual Account (BCA/BRI/BNI/Mandiri) · GoPay · Card</div>
+              </div>
+              <span id="d-gateway-badge" class="font-mono-tech text-[10px] px-2 py-1 border border-[#ffb547] text-[#ffb547] uppercase shrink-0">SANDBOX</span>
             </div>
           </div>
 
@@ -364,23 +595,59 @@
 
           <div id="d-checkout-err" class="font-mono-tech text-xs text-[#ea4c9b]"></div>
 
-          <button onclick="completePayment()" class="w-full py-4 bg-[#59bf83] text-[#080808] font-display text-xl tracking-wide hover:bg-[#f5f3ee] ease-out-expo active:scale-[0.98]">
-            PAY NOW &rarr;
+          <button id="d-pay-btn" onclick="completePayment()" class="w-full py-4 bg-[#59bf83] text-[#080808] font-display text-xl tracking-wide hover:bg-[#f5f3ee] ease-out-expo active:scale-[0.98]">
+            PAY WITH MIDTRANS &rarr;
           </button>
         </div>
 
+        <!-- MENUNGGU PEMBAYARAN MIDTRANS (PENDING) -->
+        <div id="d-step-pending" class="hidden p-6 space-y-5">
+          <div class="border border-[#ffb547]/60 bg-[#080808] p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-[#232323] pb-3">
+              <span class="font-mono-tech text-[11px] uppercase bg-[#ffb547] text-[#080808] px-2.5 py-1 font-bold">PENDING PAYMENT</span>
+              <span id="pend-order-id" class="font-mono-tech text-xs text-[#5487f5]"></span>
+            </div>
+            <div>
+              <h4 id="pend-konser" class="font-display text-2xl"></h4>
+              <p id="pend-total" class="font-mono-tech text-sm text-[#59bf83] mt-1"></p>
+            </div>
+            <p id="pend-status-msg" class="font-mono-tech text-xs text-[#a6a6a3] leading-relaxed">
+              Selesaikan pembayaran pada popup Midtrans. Status dicek otomatis setiap beberapa detik.
+            </p>
+            <div class="space-y-2.5 pt-2">
+              <button onclick="reopenMidtransSnap()" class="w-full py-3.5 bg-[#5487f5] text-[#080808] font-mono-tech text-xs uppercase tracking-widest font-bold hover:bg-[#f5f3ee] ease-out-expo">
+                Buka Popup Midtrans Lagi &rarr;
+              </button>
+              <button onclick="verifyPendingPayment(true)" class="w-full py-3 border border-[#59bf83] text-[#59bf83] font-mono-tech text-xs uppercase tracking-widest hover:bg-[#59bf83] hover:text-[#080808] ease-out-expo">
+                Cek Status Pembayaran Sekarang
+              </button>
+              <a href="https://simulator.sandbox.midtrans.com/" target="_blank" rel="noopener noreferrer"
+                 class="block w-full text-center py-2.5 border border-[#3a3a3a] text-[#a6a6a3] font-mono-tech text-[11px] uppercase tracking-wider hover:border-[#f5f3ee] hover:text-[#f5f3ee]">
+                Buka Midtrans Sandbox Simulator &#8599;
+              </a>
+            </div>
+          </div>
+          <button onclick="closeDrawer('checkout-drawer')" class="w-full py-3 border border-[#232323] font-mono-tech text-xs uppercase tracking-widest text-[#92928f] hover:text-[#f5f3ee]">
+            Tutup (Bisa Lanjut dari My Tickets)
+          </button>
+        </div>
+
+        <!-- E-TICKET DENGAN QR CODE ASLI -->
         <div id="d-step-eticket" class="hidden p-6 space-y-5">
           <div class="bg-[#f5f3ee] text-[#080808] border border-[#c9c9c4]">
             <div class="h-2.5 eticket-live-strip"></div>
             <div class="p-6 space-y-4">
               <div class="flex items-center justify-between border-b border-[#c9c9c4] pb-3">
-                <span class="font-mono-tech text-[11px] uppercase bg-[#080808] text-[#59bf83] px-2.5 py-1">LIVE PASS · LUNAS</span>
+                <span class="font-mono-tech text-[11px] uppercase bg-[#080808] text-[#59bf83] px-2.5 py-1">LIVE QR PASS · LUNAS</span>
                 <span id="et-clock" class="font-mono-tech text-xs text-[#4a4a47]"></span>
               </div>
               <div>
                 <div class="font-mono-tech text-[11px] text-[#5a5a57]">OFFICIAL ENTRY PASS</div>
                 <h4 id="et-konser" class="font-display text-3xl mt-1"></h4>
                 <p id="et-fasilitas" class="font-mono-tech text-xs text-[#4a4a47] mt-1"></p>
+              </div>
+              <div class="flex justify-center py-3 bg-white border border-[#dcdcd7]">
+                <div id="et-qr-box"></div>
               </div>
               <div class="p-4 bg-[#080808] text-[#f5f3ee] font-mono-tech text-xs space-y-1">
                 <div class="flex justify-between text-[#92928f]"><span>GATE CHECK-IN CODE</span><span id="et-ref"></span></div>
@@ -396,11 +663,11 @@
     </div>
   </div>
 
-  <!-- MY TICKETS DRAWER -->
-  <div id="orders-drawer" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm">
+  <!-- MY TICKETS DRAWER (KLIK TIKET -> TAMPIL QR PASS FULL) -->
+  <div id="orders-drawer" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm">
     <div onclick="closeDrawer('orders-drawer')" class="absolute inset-0"></div>
-    <div class="drawer-panel absolute right-0 top-0 bottom-0 w-full max-w-lg bg-[#101010] border-l border-[#232323] overflow-y-auto p-6 space-y-4">
-      <div class="flex items-center justify-between border-b border-[#232323] pb-4">
+    <div data-lenis-prevent class="drawer-panel absolute right-0 top-0 bottom-0 w-full max-w-lg bg-[#101010] border-l border-[#232323] overflow-y-auto overscroll-contain p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-[#232323] pb-4 sticky top-0 bg-[#101010] z-10">
         <h3 class="font-display text-3xl">MY TICKETS</h3>
         <button onclick="closeDrawer('orders-drawer')" class="font-mono-tech text-xs px-3 py-2 border border-[#3a3a3a]">ESC</button>
       </div>
@@ -408,17 +675,59 @@
     </div>
   </div>
 
+  <!-- QR E-TICKET DETAIL MODAL (DIBUKA SAAT KLIK TIKET DI MY TICKETS) -->
+  <div id="qr-ticket-modal" data-lenis-prevent class="hidden fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="closeQrTicketModal()" class="absolute inset-0"></div>
+    <div class="relative w-full max-w-md bg-[#f5f3ee] text-[#080808] border border-[#c9c9c4]">
+      <div class="h-2.5 eticket-live-strip"></div>
+      <div class="p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-[#c9c9c4] pb-3">
+          <span id="qt-status" class="font-mono-tech text-[11px] uppercase bg-[#080808] text-[#59bf83] px-2.5 py-1">LIVE QR PASS</span>
+          <button onclick="closeQrTicketModal()" class="font-mono-tech text-xs px-2.5 py-1 border border-[#080808]">ESC</button>
+        </div>
+        <div>
+          <div id="qt-order-id" class="font-mono-tech text-[11px] text-[#5a5a57]"></div>
+          <h4 id="qt-konser" class="font-display text-3xl mt-1"></h4>
+          <p id="qt-fasilitas" class="font-mono-tech text-xs text-[#4a4a47] mt-1"></p>
+        </div>
+        <div class="flex flex-col items-center justify-center py-4 bg-white border border-[#dcdcd7]">
+          <div id="qt-qr-box"></div>
+          <span class="font-mono-tech text-[10px] text-[#5a5a57] mt-2">TUNJUKKAN QR INI KE ADMIN GATE SCANNER</span>
+        </div>
+        <div class="p-3.5 bg-[#080808] text-[#59bf83] font-mono-tech text-sm text-center tracking-widest" id="qt-code"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LOGOUT CONFIRMATION MODAL -->
+  <div id="logout-modal" data-lenis-prevent class="hidden fixed inset-0 z-[60] bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div onclick="closeLogoutModal()" class="absolute inset-0"></div>
+    <div class="relative w-full max-w-sm bg-[#101010] border border-[#2a2a2a] p-6 space-y-5">
+      <div class="border-b border-[#232323] pb-3">
+        <div class="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-[#ea4c9b]">CONFIRMATION</div>
+        <h3 class="font-display text-2xl mt-1">SIGN OUT?</h3>
+      </div>
+      <p id="logout-msg" class="font-mono-tech text-xs text-[#a6a6a3] leading-relaxed">
+        Are you sure you want to log out from GigsHub?
+      </p>
+      <div class="grid grid-cols-2 gap-3">
+        <button onclick="closeLogoutModal()" class="py-3 border border-[#3a3a3a] font-mono-tech text-xs uppercase hover:border-[#f5f3ee]">Cancel</button>
+        <button onclick="confirmLogout()" class="py-3 bg-[#ea4c9b] text-[#080808] font-mono-tech text-xs uppercase font-bold hover:bg-[#f5f3ee]">Yes, Log Out</button>
+      </div>
+    </div>
+  </div>
+
   <!-- SLEEK EDITORIAL SIGN IN / REGISTER MODAL -->
-  <div id="auth-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+  <div id="auth-modal" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
     <div onclick="closeAuthModal()" class="absolute inset-0"></div>
-    <div class="auth-card relative w-full max-w-2xl bg-[#0e0e0e] border border-[#2a2a2a] grid grid-cols-1 md:grid-cols-12 overflow-hidden">
+    <div data-lenis-prevent class="auth-card relative w-full max-w-2xl bg-[#0e0e0e] border border-[#2a2a2a] grid grid-cols-1 md:grid-cols-12 overflow-hidden max-h-[90vh] overflow-y-auto">
       <div class="hidden md:flex md:col-span-5 bg-[#f5f3ee] text-[#080808] p-7 flex-col justify-between border-r border-[#232323]">
         <div>
           <span class="inline-flex items-center justify-center w-10 h-10 border-2 border-[#080808] font-display text-2xl mb-6">G</span>
           <div class="font-mono-tech text-[10px] uppercase tracking-[0.2em] text-[#5a5a57] mb-2">GIGSHUB ACCESS PASS</div>
           <h3 id="auth-side-title" class="font-display text-4xl leading-none">STEP INTO<br/>THE STAGE.</h3>
           <p class="text-xs text-[#4a4a47] mt-4 leading-relaxed">
-            Terhubung langsung ke MySQL `gigshub_db` dengan keamanan hashing PBKDF2-SHA256.
+            Login sebagai Pembeli untuk pesan tiket QR, atau sebagai Admin untuk mengelola konser, tiket, promo &amp; gate scanner.
           </p>
         </div>
         <div class="font-mono-tech text-[10px] uppercase tracking-wider text-[#5a5a57] border-t border-[#c9c9c4] pt-4">
@@ -496,40 +805,6 @@
             </button>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ADMIN PANEL MODAL -->
-  <div id="admin-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-    <div onclick="document.getElementById('admin-modal').classList.add('hidden')" class="absolute inset-0"></div>
-    <div class="relative w-full max-w-xl bg-[#101010] border border-[#2a2a2a] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between border-b border-[#232323] pb-3">
-        <h3 class="font-display text-2xl text-[#ea4c9b]">ADMIN GATE &amp; CONCERT CONTROL</h3>
-        <button onclick="document.getElementById('admin-modal').classList.add('hidden')" class="font-mono-tech text-xs px-2.5 py-1 border border-[#3a3a3a]">ESC</button>
-      </div>
-      <div class="space-y-3 border-b border-[#232323] pb-5">
-        <div class="font-mono-tech text-xs uppercase text-[#59bf83]">VALIDASI CHECK-IN E-TICKET</div>
-        <div class="flex gap-2">
-          <input id="adm-eticket" type="text" placeholder="Masukkan Kode E-Ticket (ETK-...)" class="flex-1 px-3 py-2.5 bg-[#080808] border border-[#3a3a3a] font-mono-tech text-xs uppercase" />
-          <button onclick="submitCheckIn()" class="px-4 bg-[#59bf83] text-[#080808] font-mono-tech text-xs uppercase font-bold">Validasi</button>
-        </div>
-        <div id="adm-checkin-msg" class="font-mono-tech text-xs"></div>
-      </div>
-      <div class="space-y-2.5">
-        <div class="font-mono-tech text-xs uppercase text-[#5487f5]">TAMBAH KONSER BARU KE MYSQL</div>
-        <div class="grid grid-cols-2 gap-2">
-          <input id="ac-id" placeholder="ID (KSR-003)" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
-          <input id="ac-tgl" type="date" value="2027-01-15" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
-          <input id="ac-nama" placeholder="Nama Konser" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] text-xs" />
-          <input id="ac-artis" placeholder="Artis" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] text-xs" />
-          <input id="ac-kota" placeholder="Kota" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] text-xs" />
-          <input id="ac-venue" placeholder="Alamat Venue" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] text-xs" />
-          <input id="ac-lat" placeholder="Latitude (-6.91)" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
-          <input id="ac-lon" placeholder="Longitude (107.61)" class="px-3 py-2 bg-[#080808] border border-[#2a2a2a] font-mono-tech text-xs" />
-        </div>
-        <button onclick="submitAddConcert()" class="w-full py-2.5 bg-[#5487f5] text-[#080808] font-mono-tech text-xs uppercase font-bold">Simpan Konser ke DB</button>
-        <div id="adm-concert-msg" class="font-mono-tech text-xs"></div>
       </div>
     </div>
   </div>

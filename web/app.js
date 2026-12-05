@@ -1,15 +1,30 @@
-// ==================== LENIS SMOOTH SCROLL ====================
+// ==================== LENIS SMOOTH SCROLL + SCROLL LOCK ====================
+let lenisInstance = null;
 if (typeof Lenis !== 'undefined') {
-  const lenis = new Lenis({ duration: 1.15, smoothWheel: true });
-  function raf(time) { lenis.raf(time); requestAnimationFrame(raf); }
+  lenisInstance = new Lenis({ duration: 1.15, smoothWheel: true });
+  function raf(time) { lenisInstance.raf(time); requestAnimationFrame(raf); }
   requestAnimationFrame(raf);
+}
+
+let openOverlayCount = 0;
+function lockScroll() {
+  openOverlayCount++;
+  document.body.style.overflow = 'hidden';
+  if (lenisInstance) lenisInstance.stop();
+}
+function unlockScroll() {
+  openOverlayCount = Math.max(0, openOverlayCount - 1);
+  if (openOverlayCount === 0) {
+    document.body.style.overflow = '';
+    if (lenisInstance) lenisInstance.start();
+  }
 }
 
 // ==================== 1. PIXEL GIGSHUB -> 3D CONCERT STAGE -> ZOOM-IN -> 2D FEEL THE CROWD ====================
 const canvas = document.getElementById('crowd-canvas');
 const ctx = canvas.getContext('2d');
 let cw = 0, ch = 0, mouseX = 0.5, mouseY = 0.45, targetMouseX = 0.5, targetMouseY = 0.45;
-let scrollP = 0; // 0..1 across hero-dive
+let scrollP = 0;
 
 const PALETTE = ['#f5f3ee', '#5487f5', '#ea4c9b', '#59bf83', '#ffb547'];
 let stageParticles = [];
@@ -27,10 +42,8 @@ const PIXEL_FONT = {
 
 function initParticlesAndCrowd() {
   stageParticles = [];
-
-  // 1) Sample crisp 2D positions for "GIGSHUB" (centered in 3D plane z = 0)
   const word = 'GIGSHUB';
-  const cell = Math.max(7, Math.min(12, Math.floor(cw / 64)));
+  const cell = Math.max(7, Math.min(12, Math.floor((cw || window.innerWidth) / 64)));
   const step = cell + 3;
   const charW = 5 * step + step * 1.3;
   const totalW = word.length * charW - step * 1.3;
@@ -52,23 +65,16 @@ function initParticlesAndCrowd() {
     }
   }
 
-  // 2) Build rich 3D Concert Stage + Tiered Curved Audience Amphitheater (~360 voxel targets in 3D x,y,z)
   const stageTargets = [];
-
-  // Main Stage Platform & Overhead Rig (back-center, z = -220..-140)
   for (let gx = -180; gx <= 180; gx += 24) {
-    // Stage front edge (bright cream/blue)
     stageTargets.push({ x: gx, y: 20, z: -155, color: '#f5f3ee', role: 'stage' });
-    // Overhead truss bar
     stageTargets.push({ x: gx, y: -115, z: -185, color: gx % 48 === 0 ? '#5487f5' : '#3a3a3a', role: 'rig' });
   }
-  // Left & Right 3D Stage Pillars
   for (let py = -105; py <= 20; py += 22) {
     stageTargets.push({ x: -180, y: py, z: -175, color: '#ea4c9b', role: 'rig' });
     stageTargets.push({ x: 180, y: py, z: -175, color: '#59bf83', role: 'rig' });
   }
 
-  // 8 Curved 3D Concert Audience Tiers (VIP Front Pit -> Festival Fan -> Elevated Tribune)
   const tiers = [
     { r: 175, count: 22, y: 45,  color: '#5487f5' },
     { r: 225, count: 28, y: 42,  color: '#5487f5' },
@@ -80,49 +86,32 @@ function initParticlesAndCrowd() {
   ];
   tiers.forEach((tier, tIdx) => {
     for (let i = 0; i < tier.count; i++) {
-      // Semicircle fan facing the concert stage (-72 deg to +72 deg)
       const angle = ((i / (tier.count - 1)) - 0.5) * Math.PI * 0.86;
       const x = Math.sin(angle) * tier.r * 1.18;
       const z = -140 + Math.cos(angle) * tier.r * 0.95;
-      const isHighlight = Math.random() > 0.62;
-      stageTargets.push({
-        x,
-        y: tier.y,
-        z,
-        color: isHighlight ? tier.color : '#26262a',
-        role: 'tier',
-        tierIdx: tIdx
-      });
+      stageTargets.push({ x, y: tier.y, z, color: Math.random() > 0.62 ? tier.color : '#26262a', role: 'tier', tierIdx: tIdx });
     }
   });
 
-  // Pair every 3D stage target with a starting point from "GIGSHUB" pixel text (or subtle ambient star)
   const totalCount = Math.max(textPts.length, stageTargets.length);
   for (let i = 0; i < totalCount; i++) {
     const isText = i < textPts.length;
-    const src = isText
-      ? textPts[i]
-      : {
-          x: (Math.random() - 0.5) * cw * 0.95,
-          y: (Math.random() - 0.5) * ch * 0.85,
-          z: (Math.random() - 0.5) * 200,
-          color: '#1f1f24'
-        };
+    const src = isText ? textPts[i] : {
+      x: (Math.random() - 0.5) * (cw || 1200) * 0.95,
+      y: (Math.random() - 0.5) * (ch || 800) * 0.85,
+      z: (Math.random() - 0.5) * 200,
+      color: '#1f1f24'
+    };
     const dst = stageTargets[i % stageTargets.length];
-
     stageParticles.push({
       ax: src.x, ay: src.y, az: src.z,
       bx: dst.x, by: dst.y, bz: dst.z,
-      isText,
-      baseColor: src.color,
-      stageColor: dst.color,
-      role: dst.role || 'tier',
-      size: isText ? cell * 0.84 : 5.5,
+      isText, baseColor: src.color, stageColor: dst.color,
+      role: dst.role || 'tier', size: isText ? cell * 0.84 : 5.5,
       phase: Math.random() * Math.PI * 2
     });
   }
 
-  // 2D Dancing Concert Crowd (3 depth rows for Phase 3: "FEEL THE CROWD. OWN THE NIGHT.")
   crowd.length = 0;
   const rows = [
     { count: 38, yBase: 0.94, scale: 1.05, color: '#040404', speed: 2.0 },
@@ -141,12 +130,12 @@ function initParticlesAndCrowd() {
       });
     }
   });
-  // Ambient Concert Sparks / Stage Embers (biar background tidak hitam polos)
+
   sparks.length = 0;
   for (let i = 0; i < 80; i++) {
     sparks.push({
-      x: Math.random() * cw,
-      y: Math.random() * ch,
+      x: Math.random() * (cw || window.innerWidth),
+      y: Math.random() * (ch || window.innerHeight),
       vx: (Math.random() - 0.5) * 0.35,
       vy: -0.25 - Math.random() * 0.65,
       size: 1.2 + Math.random() * 2.2,
@@ -157,8 +146,9 @@ function initParticlesAndCrowd() {
 }
 
 function resizeCanvas() {
-  cw = canvas.width = canvas.offsetWidth;
-  ch = canvas.height = canvas.offsetHeight;
+  if (!canvas) return;
+  cw = canvas.width = canvas.offsetWidth || window.innerWidth;
+  ch = canvas.height = canvas.offsetHeight || window.innerHeight;
   initParticlesAndCrowd();
 }
 window.addEventListener('resize', resizeCanvas);
@@ -170,39 +160,29 @@ window.addEventListener('mousemove', (e) => {
 });
 
 function project3D(x, y, z, pitch, yaw, camDist, focusY, focusZ) {
-  // Shift world relative to camera focus point so zoom aims dead-center into the Main Stage
-  const rx = x;
-  const ry = y - focusY;
-  const rz = z - focusZ;
-
-  // Rotate Y (yaw)
+  const rx = x, ry = y - focusY, rz = z - focusZ;
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
   const x1 = rx * cosY - rz * sinY;
   const z1 = rx * sinY + rz * cosY;
-  // Rotate X (pitch)
   const cosX = Math.cos(pitch), sinX = Math.sin(pitch);
   const y2 = ry * cosX - z1 * sinX;
   const z2 = ry * sinX + z1 * cosX;
-
   const dz = z2 + camDist;
   if (dz <= 25) return null;
-  const fov = 620;
-  const scale = fov / dz;
-  return {
-    sx: cw * 0.5 + x1 * scale,
-    sy: ch * 0.50 + y2 * scale,
-    scale,
-    dz
-  };
+  const scale = 620 / dz;
+  return { sx: cw * 0.5 + x1 * scale, sy: ch * 0.50 + y2 * scale, scale, dz };
 }
 
 function drawHeroExperience(t) {
+  if (document.getElementById('buyer-view').classList.contains('hidden')) {
+    requestAnimationFrame(drawHeroExperience);
+    return;
+  }
   const time = t * 0.0024;
   mouseX += (targetMouseX - mouseX) * 0.08;
   mouseY += (targetMouseY - mouseY) * 0.08;
   ctx.clearRect(0, 0, cw, ch);
 
-  // Subtle ambient concert haze + floating stage sparks (aktif terus biar bg tidak hitam polos)
   const bgGlow = ctx.createRadialGradient(cw * (0.45 + (mouseX - 0.5) * 0.15), ch * 0.42, 10, cw * 0.5, ch * 0.5, cw * 0.6);
   bgGlow.addColorStop(0, 'rgba(84, 135, 245, 0.08)');
   bgGlow.addColorStop(0.5, 'rgba(234, 76, 155, 0.04)');
@@ -217,25 +197,19 @@ function drawHeroExperience(t) {
     if (s.y < -10) { s.y = ch + 10; s.x = Math.random() * cw; }
     if (s.x < -10) s.x = cw + 10;
     if (s.x > cw + 10) s.x = -10;
-    const twinkle = 0.2 + 0.55 * Math.abs(Math.sin(time * 1.8 + s.phase));
-    ctx.globalAlpha = twinkle;
+    ctx.globalAlpha = 0.2 + 0.55 * Math.abs(Math.sin(time * 1.8 + s.phase));
     ctx.fillStyle = s.color;
     ctx.fillRect(s.x, s.y, s.size, s.size);
   }
   ctx.globalAlpha = 1;
 
-  // Phase timings across hero scroll (0..1):
-  // 0.00 -> 0.36: Pixel "GIGSHUB" morphs into 3D Concert Stage Amphitheater
-  // 0.36 -> 0.78: 3D Camera ZOOMS STRAIGHT INTO CENTER OF MAIN STAGE while crowd rises in background
-  // 0.56 -> 1.00: Clean 2D "FEEL THE CROWD. OWN THE NIGHT." + lively dancing crowd & spotlights
   const morph = Math.min(1, Math.max(0, (scrollP - 0.03) / 0.33));
   const easeMorph = 1 - Math.pow(1 - morph, 3);
   const zoomIn = Math.min(1, Math.max(0, (scrollP - 0.34) / 0.42));
-  const easeZoom = zoomIn * zoomIn * (3 - 2 * zoomIn); // smoothstep dive into stage center
+  const easeZoom = zoomIn * zoomIn * (3 - 2 * zoomIn);
   const stage3DAlpha = Math.max(0, 1 - Math.max(0, (scrollP - 0.54) / 0.22));
-
-  // A. BACKGROUND SPOTLIGHTS & DANCING CROWD (already visible behind the stage as you zoom in!)
   const crowdPhase = Math.min(1, Math.max(0, (scrollP - 0.28) / 0.36));
+
   if (crowdPhase > 0.01) {
     const beams = [
       { ox: 0.18, color: `rgba(84, 135, 245, ${0.24 * crowdPhase})`, sway: Math.sin(time * 0.8) * 0.08 },
@@ -253,11 +227,9 @@ function drawHeroExperience(t) {
       ctx.closePath(); ctx.fill();
     });
 
-    // Dancing concert crowd enjoying the show in the background during & after zoom-in
     const easeRise = 1 - Math.pow(1 - crowdPhase, 3);
     const yOffset = (1 - easeRise) * 150;
     const sortedCrowd = [...crowd].sort((a, b) => b.rowIdx - a.rowIdx);
-
     ctx.save();
     ctx.globalAlpha = Math.min(1, crowdPhase * 1.15);
     sortedCrowd.forEach((p) => {
@@ -283,7 +255,6 @@ function drawHeroExperience(t) {
         ctx.moveTo(px + swayX - shoulderW * 0.35, py + headR);
         ctx.lineTo(px + swayX - shoulderW * 0.52 + armWave, py - headR * 2.0);
         ctx.stroke();
-
         if (p.hasGlow) {
           ctx.fillStyle = p.glowColor;
           ctx.beginPath();
@@ -295,15 +266,10 @@ function drawHeroExperience(t) {
     ctx.restore();
   }
 
-  // B. 3D PIXEL GIGSHUB -> 3D ISOMETRIC CONCERT STAGE -> ZOOM DEAD-CENTER INTO MAIN STAGE
   if (stage3DAlpha > 0.01) {
-    // Pitch flattens back toward 0 as we dive directly into the center of the stage portal!
     const pitch = easeMorph * 0.56 * (1 - easeZoom * 0.85) + (mouseY - 0.5) * 0.16 * easeMorph * (1 - easeZoom);
     const yaw = (mouseX - 0.5) * 0.32 * easeMorph * (1 - easeZoom) + Math.sin(time * 0.35) * 0.05 * easeMorph * (1 - easeZoom);
-    // Focus shifts directly onto GIGSHUB MAIN STAGE center (y = -48, z = -170) as zoomIn progresses
-    const focusY = -48 * easeZoom;
-    const focusZ = -170 * easeZoom;
-    // Camera dives straight into the center of the stage (camDist: 620 -> 55)
+    const focusY = -48 * easeZoom, focusZ = -170 * easeZoom;
     const camDist = 620 + easeMorph * 50 - easeZoom * 590;
 
     const projected = [];
@@ -312,28 +278,18 @@ function drawHeroExperience(t) {
       const wx = p.ax + (p.bx - p.ax) * easeMorph;
       let wy = p.ay + (p.by - p.ay) * easeMorph;
       const wz = p.az + (p.bz - p.az) * easeMorph;
-
-      if (easeMorph > 0.1 && p.role === 'tier') {
-        wy -= Math.abs(Math.sin(time * 2.1 + p.phase - wz * 0.01)) * 9 * easeMorph;
-      }
-
+      if (easeMorph > 0.1 && p.role === 'tier') wy -= Math.abs(Math.sin(time * 2.1 + p.phase - wz * 0.01)) * 9 * easeMorph;
       const proj = project3D(wx, wy, wz, pitch, yaw, camDist, focusY, focusZ);
       if (proj) {
-        const alpha = (p.isText ? 1 : (0.18 + easeMorph * 0.82)) * stage3DAlpha;
         projected.push({
-          sx: proj.sx,
-          sy: proj.sy,
-          dz: proj.dz,
-          sz: Math.max(2, p.size * proj.scale),
+          sx: proj.sx, sy: proj.sy, dz: proj.dz, sz: Math.max(2, p.size * proj.scale),
           color: easeMorph > 0.45 ? p.stageColor : p.baseColor,
-          alpha
+          alpha: (p.isText ? 1 : (0.18 + easeMorph * 0.82)) * stage3DAlpha
         });
       }
     }
-
     projected.sort((a, b) => b.dz - a.dz);
 
-    // Draw 3D Stage Frame expanding around the screen as camera zooms dead-center into it
     if (easeMorph > 0.32) {
       const frameA = Math.min(1, (easeMorph - 0.32) * 2) * stage3DAlpha;
       const c1 = project3D(-185, -115, -185, pitch, yaw, camDist, focusY, focusZ);
@@ -377,65 +333,64 @@ window.addEventListener('scroll', () => {
   scrollPct.textContent = String(Math.round(totalPct)).padStart(2, '0') + '%';
   if (scrollProgress) scrollProgress.style.width = totalPct + '%';
 
-  const heroScrollable = Math.max(1, heroSection.offsetHeight - window.innerHeight);
-  scrollP = Math.min(1, Math.max(0, sy / heroScrollable));
-
-  // Headline 2D "FEEL THE CROWD. OWN THE NIGHT." muncul mulus setelah zoom-in dari 3D panggung!
-  const heroIn = Math.min(1, Math.max(0, (scrollP - 0.56) / 0.24));
-  heroWrap.style.opacity = heroIn;
-  heroWrap.style.transform = `scale(${0.92 + heroIn * 0.08}) translateY(${(1 - heroIn) * 24}px)`;
-  heroWrap.style.pointerEvents = heroIn > 0.5 ? 'auto' : 'none';
-
-  if (scrollCue) scrollCue.style.opacity = scrollP > 0.72 ? 0 : 1;
+  if (heroSection && !document.getElementById('buyer-view').classList.contains('hidden')) {
+    const heroScrollable = Math.max(1, heroSection.offsetHeight - window.innerHeight);
+    scrollP = Math.min(1, Math.max(0, sy / heroScrollable));
+    const heroIn = Math.min(1, Math.max(0, (scrollP - 0.56) / 0.24));
+    heroWrap.style.opacity = heroIn;
+    heroWrap.style.transform = `scale(${0.92 + heroIn * 0.08}) translateY(${(1 - heroIn) * 24}px)`;
+    heroWrap.style.pointerEvents = heroIn > 0.5 ? 'auto' : 'none';
+    if (scrollCue) scrollCue.style.opacity = scrollP > 0.72 ? 0 : 1;
+  }
 });
 
 const observer = new IntersectionObserver((entries) => {
-  entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('in-view'); });
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      e.target.classList.add('in-view');
+      if (map && e.target.querySelector('#leaflet-map')) setTimeout(() => map.invalidateSize(), 250);
+    }
+  });
 }, { threshold: 0.12 });
 document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
 
-// ==================== 3. STATE & API CALLS ====================
+// ==================== 3. GLOBAL STATE ====================
 const TRACK_COLORS = ['#5487f5', '#ea4c9b', '#59bf83', '#ffb547'];
-let concerts = [];
+let concerts = [], promos = [], userOrders = [];
 let activeCity = 'ALL', sortByDist = false;
 let userCoords = { city: 'Bandung', lat: -6.9175, lon: 107.6191 };
 let currentUser = JSON.parse(localStorage.getItem('gigshub_user') || 'null');
 let activeConcert = null, activeTicket = null, qty = 1, activePromoKode = '', activeDiscount = 0, payMethod = 'QRIS';
 let regRole = 'PEMBELI';
-
 const formatRp = (n) => 'Rp ' + Math.round(n || 0).toLocaleString('id-ID');
 
-// ==================== 4. LEAFLET OPENSTREETMAP ====================
-let map = null;
-let markersLayer = null;
-let distanceLine = null;
-
+// ==================== 4. LEAFLET OPENSTREETMAP (BUYER VIEW) ====================
+let map = null, markersLayer = null, distanceLine = null;
 function initMap() {
-  map = L.map('leaflet-map').setView([-6.58, 107.22], 9);
-  // Dark Matter OpenStreetMap tiles (crisp & matches #080808 theme)
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    maxZoom: 19
-  }).addTo(map);
-  markersLayer = L.layerGroup().addTo(map);
+  if (typeof L === 'undefined' || map) return;
+  try {
+    map = L.map('leaflet-map').setView([-6.58, 107.22], 9);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors', maxZoom: 19
+    }).addTo(map);
+    markersLayer = L.layerGroup().addTo(map);
+    setTimeout(() => map.invalidateSize(), 400);
+  } catch (e) { console.error(e); }
 }
 
 function renderMapPins() {
-  if (!map) return;
+  if (!map || !markersLayer) return;
   markersLayer.clearLayers();
   if (distanceLine) { map.removeLayer(distanceLine); distanceLine = null; }
 
-  // User Marker
   const userIcon = L.divIcon({
     className: '',
     html: `<div style="width:14px;height:14px;background:#59bf83;border:2px solid #080808;box-shadow:0 0 12px #59bf83;"></div>`,
     iconSize: [14, 14], iconAnchor: [7, 7]
   });
-  L.marker([userCoords.lat, userCoords.lon], { icon: userIcon })
-    .addTo(markersLayer)
-    .bindPopup(`<strong>LOKASI KAMU</strong><br/>${userCoords.city} (${userCoords.lat.toFixed(4)}, ${userCoords.lon.toFixed(4)})`);
+  L.marker([userCoords.lat, userCoords.lon], { icon: userIcon }).addTo(markersLayer)
+    .bindPopup(`<strong>LOKASI KAMU</strong><br/>${userCoords.city}`);
 
-  // Concert Pins
   concerts.forEach((c, idx) => {
     const color = TRACK_COLORS[idx % TRACK_COLORS.length];
     const icon = L.divIcon({
@@ -449,20 +404,16 @@ function renderMapPins() {
     const m = L.marker([c.latitude, c.longitude], { icon }).addTo(markersLayer);
     m.on('click', () => selectPin(c.id));
   });
-
   if (concerts.length > 0) selectPin(concerts[0].id);
 }
 
 function selectPin(id) {
   const idx = concerts.findIndex(x => x.id === id);
-  if (idx < 0) return;
+  if (idx < 0 || !map) return;
   const c = concerts[idx];
   const color = TRACK_COLORS[idx % TRACK_COLORS.length];
-
   if (distanceLine) map.removeLayer(distanceLine);
-  distanceLine = L.polyline([[userCoords.lat, userCoords.lon], [c.latitude, c.longitude]], {
-    color, weight: 2, dashArray: '6, 6'
-  }).addTo(map);
+  distanceLine = L.polyline([[userCoords.lat, userCoords.lon], [c.latitude, c.longitude]], { color, weight: 2, dashArray: '6, 6' }).addTo(map);
   map.flyTo([c.latitude, c.longitude], 12, { duration: 0.9 });
 
   document.getElementById('pin-detail').innerHTML = `
@@ -488,46 +439,51 @@ function detectBrowserGPS() {
     () => alert('Izin lokasi ditolak. Gunakan tombol Bandung / Jakarta.')
   );
 }
+function setManualCoords(city, lat, lon) { userCoords = { city, lat, lon }; loadConcerts(); }
 
-function setManualCoords(city, lat, lon) {
-  userCoords = { city, lat, lon };
-  loadConcerts(true);
-}
-
-// ==================== 5. LOAD CONCERTS FROM JAVA API ====================
+// ==================== 5. LOAD DATA FROM JAVA API ====================
 let nextShowTarget = new Date('2026-12-20T19:00:00');
-
-async function loadConcerts(withCoords) {
-  const url = withCoords
-    ? `/api/concerts?lat=${userCoords.lat}&lon=${userCoords.lon}`
-    : `/api/concerts?lat=${userCoords.lat}&lon=${userCoords.lon}`;
+async function loadConcerts() {
   try {
-    const res = await fetch(url);
+    const res = await fetch(`/api/concerts?lat=${userCoords.lat}&lon=${userCoords.lon}`);
     concerts = await res.json();
     if (concerts.length > 0) {
-      document.getElementById('next-show-name').textContent = concerts[0].nama.toUpperCase();
+      const ns = document.getElementById('next-show-name');
+      if (ns) ns.textContent = concerts[0].nama.toUpperCase();
       if (concerts[0].tanggal) nextShowTarget = new Date(concerts[0].tanggal + 'T19:00:00');
-      const statKonser = document.getElementById('hero-stat-konser');
-      if (statKonser) statKonser.textContent = String(concerts.length).padStart(2, '0');
     }
     renderConcerts();
+    renderMarquee();
     renderMapPins();
+    if (currentUser && currentUser.role === 'ADMIN') renderAdminAll();
   } catch (err) {
-    document.getElementById('concert-list').innerHTML =
-      `<div class="py-8 font-mono-tech text-xs text-[#ea4c9b]">Gagal terhubung ke server Java (/api/concerts). Pastikan GigsHubWebServer & MySQL Laragon menyala.</div>`;
+    const cl = document.getElementById('concert-list');
+    if (cl) cl.innerHTML = `<div class="py-8 font-mono-tech text-xs text-[#ea4c9b]">Gagal terhubung ke server Java (/api/concerts).</div>`;
   }
+}
+
+function renderMarquee() {
+  const track = document.getElementById('marquee-track');
+  if (!track || !concerts.length) return;
+  const repeatCount = Math.max(2, Math.ceil(6 / concerts.length));
+  let itemsHtml = '', colorIdx = 0;
+  for (let r = 0; r < repeatCount; r++) {
+    concerts.forEach((c) => {
+      const col = TRACK_COLORS[colorIdx++ % TRACK_COLORS.length];
+      itemsHtml += `<span class="mx-6">${c.nama.toUpperCase()}</span><span style="color:${col}">//</span>`;
+    });
+  }
+  track.innerHTML = `<div class="flex items-center shrink-0">${itemsHtml}</div><div class="flex items-center shrink-0" aria-hidden="true">${itemsHtml}</div>`;
 }
 
 function renderConcerts() {
   let list = concerts.filter(c => activeCity === 'ALL' || c.kota.toLowerCase() === activeCity.toLowerCase());
   if (sortByDist) list = [...list].sort((a, b) => a.jarakKm - b.jarakKm);
+  const el = document.getElementById('concert-list');
+  if (!el) return;
+  if (!list.length) { el.innerHTML = `<div class="py-10 font-mono-tech text-xs text-[#92928f]">Belum ada konser tersedia.</div>`; return; }
 
-  if (list.length === 0) {
-    document.getElementById('concert-list').innerHTML = `<div class="py-10 font-mono-tech text-xs text-[#92928f]">Tidak ada konser di kategori ini.</div>`;
-    return;
-  }
-
-  document.getElementById('concert-list').innerHTML = list.map((c, idx) => {
+  el.innerHTML = list.map((c, idx) => {
     const color = TRACK_COLORS[idx % TRACK_COLORS.length];
     const minPrice = c.tickets.length ? Math.min(...c.tickets.map(t => t.harga)) : 0;
     const totalSisa = c.tickets.reduce((s, t) => s + t.sisaKuota, 0);
@@ -567,46 +523,78 @@ function sortNearest(btn) {
   renderConcerts();
 }
 
-// ==================== 6. AUTH (REAL PBKDF2 MYSQL) ====================
+// ==================== 6. ROLE-BASED VIEW SWITCHING & AUTH + LOGOUT CONFIRM ====================
 function syncUserUI() {
+  const isAdmin = currentUser && currentUser.role === 'ADMIN';
+  const isPembeli = currentUser && currentUser.role === 'PEMBELI';
+
+  document.getElementById('buyer-view').classList.toggle('hidden', isAdmin);
+  document.getElementById('admin-view').classList.toggle('hidden', !isAdmin);
+  document.getElementById('nav-buyer-links').classList.toggle('md:flex', !isAdmin);
+  document.getElementById('nav-buyer-links').classList.toggle('hidden', isAdmin);
+  document.getElementById('nav-admin-links').classList.toggle('md:flex', isAdmin);
+  document.getElementById('nav-admin-links').classList.toggle('hidden', !isAdmin);
+
   const btn = document.getElementById('nav-auth-btn');
   const ordersBtn = document.getElementById('nav-orders-btn');
-  const adminBtn = document.getElementById('nav-admin-btn');
+  const subtitle = document.getElementById('nav-subtitle');
 
   if (currentUser) {
     btn.textContent = `${currentUser.nama.split(' ')[0]} · LOGOUT`;
-    ordersBtn.classList.toggle('hidden', currentUser.role !== 'PEMBELI');
-    adminBtn.classList.toggle('hidden', currentUser.role !== 'ADMIN');
-    if (currentUser.role === 'PEMBELI' && currentUser.latitude) {
-      userCoords = { city: currentUser.kota || 'Domisili', lat: currentUser.latitude, lon: currentUser.longitude };
+    ordersBtn.classList.toggle('hidden', !isPembeli);
+    if (isAdmin) {
+      subtitle.textContent = 'ADMIN // COMMAND CENTER';
+      document.getElementById('admin-welcome').textContent = `Logged in as ${currentUser.nama} (${currentUser.email}) · Kode Akses: ${currentUser.kodeAkses || 'ADMIN'}`;
+      window.scrollTo(0, 0);
+      initAdminPickerMap();
+      renderAdminAll();
+      loadAdminPromos();
+    } else {
+      subtitle.textContent = 'LIVE // INDONESIAN STAGES';
+      if (currentUser.latitude) userCoords = { city: currentUser.kota || 'Domisili', lat: currentUser.latitude, lon: currentUser.longitude };
+      setTimeout(() => { resizeCanvas(); if (map) map.invalidateSize(); }, 200);
     }
   } else {
     btn.textContent = 'Sign In';
     ordersBtn.classList.add('hidden');
-    adminBtn.classList.add('hidden');
+    subtitle.textContent = 'LIVE // INDONESIAN STAGES';
+    setTimeout(() => { resizeCanvas(); if (map) map.invalidateSize(); }, 200);
   }
 }
 
 function handleNavAuthClick() {
   if (currentUser) {
-    currentUser = null;
-    localStorage.removeItem('gigshub_user');
-    syncUserUI();
+    document.getElementById('logout-msg').textContent = `Are you sure you want to log out from ${currentUser.nama} (${currentUser.role})?`;
+    document.getElementById('logout-modal').classList.remove('hidden');
+    lockScroll();
     return;
   }
   openAuthModal('login');
+}
+function closeLogoutModal() {
+  document.getElementById('logout-modal').classList.add('hidden');
+  unlockScroll();
+}
+function confirmLogout() {
+  stopQrScanner();
+  currentUser = null;
+  localStorage.removeItem('gigshub_user');
+  closeLogoutModal();
+  syncUserUI();
+  loadConcerts();
 }
 
 function openAuthModal(tab) {
   const m = document.getElementById('auth-modal');
   switchAuthTab(tab || 'login');
   m.classList.remove('hidden');
+  lockScroll();
   requestAnimationFrame(() => m.classList.add('auth-open'));
 }
 function closeAuthModal() {
   const m = document.getElementById('auth-modal');
   m.classList.remove('auth-open');
-  setTimeout(() => m.classList.add('hidden'), 280);
+  setTimeout(() => { m.classList.add('hidden'); unlockScroll(); }, 280);
 }
 function switchAuthTab(mode) {
   const isLogin = mode === 'login';
@@ -647,16 +635,12 @@ async function submitLogin() {
     body: JSON.stringify({ email, password })
   });
   const data = await res.json();
-  if (!data.ok) {
-    fb.className = 'font-mono-tech text-xs text-[#ea4c9b]';
-    fb.textContent = data.message || 'Login gagal.';
-    return;
-  }
+  if (!data.ok) { fb.className = 'font-mono-tech text-xs text-[#ea4c9b]'; fb.textContent = data.message || 'Login gagal.'; return; }
   currentUser = data.user;
   localStorage.setItem('gigshub_user', JSON.stringify(currentUser));
-  syncUserUI();
-  loadConcerts(true);
   closeAuthModal();
+  syncUserUI();
+  loadConcerts();
 }
 
 async function submitRegister() {
@@ -676,11 +660,7 @@ async function submitRegister() {
     body: JSON.stringify(payload)
   });
   const data = await res.json();
-  if (!data.ok) {
-    fb.className = 'font-mono-tech text-xs text-[#ea4c9b]';
-    fb.textContent = data.message;
-    return;
-  }
+  if (!data.ok) { fb.className = 'font-mono-tech text-xs text-[#ea4c9b]'; fb.textContent = data.message; return; }
   switchAuthTab('login');
   document.getElementById('login-email').value = payload.email;
   const lfb = document.getElementById('auth-feedback');
@@ -688,8 +668,78 @@ async function submitRegister() {
   lfb.textContent = data.message;
 }
 
-// ==================== 7. CHECKOUT & MY TICKETS ====================
+// ==================== 7. CHECKOUT, MY TICKETS & QR CODE GENERATOR ====================
+function renderQrInto(containerId, text) {
+  const box = document.getElementById(containerId);
+  if (!box) return;
+  box.innerHTML = '';
+  if (typeof QRCode !== 'undefined' && text) {
+    new QRCode(box, { text, width: 170, height: 170, colorDark: '#080808', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.H });
+  } else {
+    box.innerHTML = `<div class="font-mono-tech text-xs p-4">${text}</div>`;
+  }
+}
+
+let midtransReady = false;
+let pendingOrderId = '';
+let pendingSnapToken = '';
+let pendingPollTimer = null;
+
+async function initMidtransConfig() {
+  try {
+    const res = await fetch('/api/config');
+    const cfg = await res.json();
+    const badge = document.getElementById('d-gateway-badge');
+    if (badge) badge.textContent = cfg.midtransMode || 'SANDBOX';
+    if (!cfg.midtransEnabled || !cfg.midtransClientKey) return;
+
+    if (!document.getElementById('midtrans-snap-script')) {
+      const s = document.createElement('script');
+      s.id = 'midtrans-snap-script';
+      s.src = cfg.midtransSnapUrl;
+      s.setAttribute('data-client-key', cfg.midtransClientKey);
+      s.onload = () => { midtransReady = true; };
+      document.head.appendChild(s);
+    } else {
+      midtransReady = true;
+    }
+  } catch (e) {
+    console.warn('Gagal memuat config Midtrans:', e);
+  }
+}
+
+function stopPendingPoll() {
+  if (pendingPollTimer) {
+    clearInterval(pendingPollTimer);
+    pendingPollTimer = null;
+  }
+}
+
+function startPendingPoll() {
+  stopPendingPoll();
+  pendingPollTimer = setInterval(() => {
+    if (pendingOrderId) verifyPendingPayment(false);
+  }, 4000);
+}
+
+function showEticketResult(data, qtyLabel) {
+  stopPendingPoll();
+  document.getElementById('et-ref').textContent = data.referensi || data.idPesanan;
+  document.getElementById('et-konser').textContent = qtyLabel ? `${data.konser} (${qtyLabel})` : data.konser;
+  document.getElementById('et-fasilitas').textContent = data.fasilitas;
+  document.getElementById('et-code').textContent = data.kodeEticket;
+  renderQrInto('et-qr-box', data.kodeEticket);
+  document.getElementById('d-step-checkout').classList.add('hidden');
+  document.getElementById('d-step-pending').classList.add('hidden');
+  document.getElementById('d-step-eticket').classList.remove('hidden');
+  loadConcerts();
+}
+
 function openCheckoutDrawer(concertId) {
+  if (currentUser && currentUser.role === 'ADMIN') return; // Admin tidak boleh beli tiket
+  stopPendingPoll();
+  pendingOrderId = '';
+  pendingSnapToken = '';
   activeConcert = concerts.find(c => c.id === concertId);
   if (!activeConcert || !activeConcert.tickets.length) return alert('Tiket konser belum tersedia.');
   activeTicket = activeConcert.tickets[0];
@@ -701,6 +751,7 @@ function openCheckoutDrawer(concertId) {
   document.getElementById('d-konser-id').textContent = `${activeConcert.id} // ${activeConcert.kota.toUpperCase()}`;
   document.getElementById('d-konser-nama').textContent = activeConcert.nama;
   document.getElementById('d-step-checkout').classList.remove('hidden');
+  document.getElementById('d-step-pending').classList.add('hidden');
   document.getElementById('d-step-eticket').classList.add('hidden');
   renderTicketOptions(); updateTotals();
   openDrawer('checkout-drawer');
@@ -709,12 +760,14 @@ function openCheckoutDrawer(concertId) {
 function openDrawer(id) {
   const d = document.getElementById(id);
   d.classList.remove('hidden');
+  lockScroll();
   requestAnimationFrame(() => d.classList.add('drawer-open'));
 }
 function closeDrawer(id) {
+  if (id === 'checkout-drawer') stopPendingPoll();
   const d = document.getElementById(id);
   d.classList.remove('drawer-open');
-  setTimeout(() => d.classList.add('hidden'), 350);
+  setTimeout(() => { d.classList.add('hidden'); unlockScroll(); }, 350);
 }
 
 function renderTicketOptions() {
@@ -732,21 +785,13 @@ function changeQty(d) { qty = Math.max(1, Math.min(activeTicket.sisaKuota || 1, 
 async function applyPromo() {
   const kode = document.getElementById('d-promo').value.trim().toUpperCase();
   const msg = document.getElementById('d-promo-msg');
-  const subtotal = activeTicket.harga * qty;
   const res = await fetch('/api/promo/validate', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ kode, idKonser: activeConcert.id, qty, subtotal })
+    body: JSON.stringify({ kode, idKonser: activeConcert.id, qty, subtotal: activeTicket.harga * qty })
   });
   const data = await res.json();
-  if (data.valid) {
-    activePromoKode = data.kode; activeDiscount = data.diskon;
-    msg.className = 'font-mono-tech text-[11px] mt-1 text-[#59bf83]';
-    msg.textContent = data.deskripsi;
-  } else {
-    activePromoKode = ''; activeDiscount = 0;
-    msg.className = 'font-mono-tech text-[11px] mt-1 text-[#ea4c9b]';
-    msg.textContent = data.message;
-  }
+  if (data.valid) { activePromoKode = data.kode; activeDiscount = data.diskon; msg.className = 'font-mono-tech text-[11px] mt-1 text-[#59bf83]'; msg.textContent = data.deskripsi; }
+  else { activePromoKode = ''; activeDiscount = 0; msg.className = 'font-mono-tech text-[11px] mt-1 text-[#ea4c9b]'; msg.textContent = data.message; }
   updateTotals();
 }
 
@@ -755,7 +800,6 @@ function selectMethod(m, btn) {
   document.querySelectorAll('.method-btn').forEach(b => b.className = 'method-btn p-3 border border-[#3a3a3a] bg-[#080808] text-[#f5f3ee] font-mono-tech text-xs text-left');
   btn.className = 'method-btn p-3 border border-[#f5f3ee] bg-[#f5f3ee] text-[#080808] font-mono-tech text-xs text-left';
 }
-
 function updateTotals() {
   const sub = activeTicket.harga * qty;
   document.getElementById('d-subtotal').textContent = formatRp(sub);
@@ -765,29 +809,121 @@ function updateTotals() {
 
 async function completePayment() {
   const errEl = document.getElementById('d-checkout-err');
+  const payBtn = document.getElementById('d-pay-btn');
   if (!currentUser || currentUser.role !== 'PEMBELI') {
     errEl.textContent = 'Silakan Sign In / Register sebagai Pembeli terlebih dahulu.';
     openAuthModal('login');
     return;
   }
-  errEl.textContent = 'Memproses transaksi ke MySQL...';
-  const res = await fetch('/api/checkout', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      userId: currentUser.id, ticketId: activeTicket.id, qty,
-      kodePromo: activePromoKode, metode: payMethod, bank: 'BCA'
-    })
-  });
-  const data = await res.json();
-  if (!data.ok) { errEl.textContent = data.message; return; }
+  errEl.className = 'font-mono-tech text-xs text-[#a6a6a3]';
+  errEl.textContent = 'Menghubungkan ke Midtrans Snap Sandbox...';
+  if (payBtn) payBtn.disabled = true;
 
-  document.getElementById('et-ref').textContent = data.referensi;
-  document.getElementById('et-konser').textContent = `${data.konser} (${qty}x ${activeTicket.kategori})`;
-  document.getElementById('et-fasilitas').textContent = data.fasilitas;
-  document.getElementById('et-code').textContent = data.kodeEticket;
-  document.getElementById('d-step-checkout').classList.add('hidden');
-  document.getElementById('d-step-eticket').classList.remove('hidden');
-  loadConcerts(true); // refresh sisa kuota di layar!
+  try {
+    const res = await fetch('/api/checkout', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: currentUser.id, ticketId: activeTicket.id, qty, kodePromo: activePromoKode })
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      errEl.className = 'font-mono-tech text-xs text-[#ea4c9b]';
+      errEl.textContent = data.message || 'Gagal membuat transaksi.';
+      return;
+    }
+
+    // Jika gratis (promo 100%) langsung tampilkan E-Ticket
+    if (data.status === 'LUNAS' && data.kodeEticket) {
+      showEticketResult(data, `${qty}x ${activeTicket.kategori}`);
+      return;
+    }
+
+    // Alur Midtrans Snap (PENDING -> Popup -> Verify -> LUNAS)
+    pendingOrderId = data.idPesanan;
+    pendingSnapToken = data.snapToken;
+    document.getElementById('pend-order-id').textContent = data.idPesanan;
+    document.getElementById('pend-konser').textContent = `${data.konser} (${qty}x ${activeTicket.kategori})`;
+    document.getElementById('pend-total').textContent = formatRp(data.totalAkhir);
+    document.getElementById('pend-status-msg').textContent = 'Popup Midtrans dibuka. Selesaikan pembayaran lalu E-Ticket QR akan terbit otomatis.';
+    document.getElementById('d-step-checkout').classList.add('hidden');
+    document.getElementById('d-step-pending').classList.remove('hidden');
+    loadConcerts();
+    startPendingPoll();
+    reopenMidtransSnap();
+  } catch (e) {
+    errEl.className = 'font-mono-tech text-xs text-[#ea4c9b]';
+    errEl.textContent = 'Koneksi ke server gagal.';
+  } finally {
+    if (payBtn) payBtn.disabled = false;
+  }
+}
+
+function reopenMidtransSnap(customToken, customOrderId) {
+  const token = customToken || pendingSnapToken;
+  const orderId = customOrderId || pendingOrderId;
+  if (!token) return;
+  if (typeof window.snap === 'undefined') {
+    alert('Script Midtrans Snap belum termuat. Cek koneksi internet lalu refresh halaman.');
+    return;
+  }
+  window.snap.pay(token, {
+    onSuccess: function () {
+      if (orderId) verifyOrderStatusById(orderId, !customToken);
+    },
+    onPending: function () {
+      const msg = document.getElementById('pend-status-msg');
+      if (msg && !customToken) msg.textContent = 'Instruksi pembayaran dibuat! Silakan bayar lewat Midtrans Sandbox Simulator, lalu status akan otomatis jadi LUNAS.';
+    },
+    onError: function () {
+      const msg = document.getElementById('pend-status-msg');
+      if (msg && !customToken) msg.textContent = 'Terjadi kendala saat pembayaran di Midtrans. Coba buka popup lagi atau cek status.';
+    },
+    onClose: function () {
+      if (orderId) verifyOrderStatusById(orderId, !customToken);
+    }
+  });
+}
+
+async function verifyPendingPayment(manualClick) {
+  if (!pendingOrderId) return;
+  await verifyOrderStatusById(pendingOrderId, true, manualClick);
+}
+
+async function verifyOrderStatusById(orderId, inCheckoutDrawer, manualClick) {
+  const msg = document.getElementById('pend-status-msg');
+  if (inCheckoutDrawer && manualClick && msg) {
+    msg.textContent = 'Mengecek status pembayaran ke Midtrans...';
+  }
+  try {
+    const res = await fetch(`/api/payment/verify?orderId=${encodeURIComponent(orderId)}`);
+    const data = await res.json();
+    if (!data.ok) {
+      if (inCheckoutDrawer && manualClick && msg) msg.textContent = data.message || 'Gagal cek status.';
+      return;
+    }
+    if (data.status === 'LUNAS' && data.kodeEticket) {
+      if (inCheckoutDrawer) {
+        showEticketResult(data, activeTicket ? `${qty}x ${activeTicket.kategori}` : '');
+      } else {
+        await openOrdersDrawer();
+        loadConcerts();
+      }
+      return;
+    }
+    if (data.status === 'DIBATALKAN') {
+      stopPendingPoll();
+      if (inCheckoutDrawer && msg) msg.textContent = data.message;
+      loadConcerts();
+      if (!inCheckoutDrawer) await openOrdersDrawer();
+      return;
+    }
+    if (inCheckoutDrawer && manualClick && msg) {
+      msg.textContent = data.message || 'Status masih PENDING. Selesaikan pembayaran di Simulator Midtrans.';
+    } else if (!inCheckoutDrawer && manualClick) {
+      alert(data.message || 'Status masih PENDING di Midtrans.');
+    }
+  } catch (e) {
+    if (inCheckoutDrawer && manualClick && msg) msg.textContent = 'Gagal menghubungi server untuk verifikasi.';
+  }
 }
 
 async function openOrdersDrawer() {
@@ -796,53 +932,337 @@ async function openOrdersDrawer() {
   const box = document.getElementById('orders-list');
   box.innerHTML = `<div class="font-mono-tech text-xs text-[#92928f]">Memuat tiket kamu...</div>`;
   const res = await fetch(`/api/orders?userId=${encodeURIComponent(currentUser.id)}`);
-  const list = await res.json();
-  if (!list.length) { box.innerHTML = `<div class="font-mono-tech text-xs text-[#92928f]">Belum ada pesanan tiket.</div>`; return; }
-  box.innerHTML = list.map(o => `
-    <div class="border border-[#232323] bg-[#080808] p-4 space-y-2">
+  userOrders = await res.json();
+  if (!userOrders.length) { box.innerHTML = `<div class="font-mono-tech text-xs text-[#92928f]">Belum ada pesanan tiket.</div>`; return; }
+
+  box.innerHTML = userOrders.map((o, idx) => {
+    const isLunas = o.status === 'LUNAS';
+    const isPending = o.status === 'PENDING';
+    const statusColor = isLunas ? 'text-[#59bf83]' : (isPending ? 'text-[#ffb547]' : 'text-[#ea4c9b]');
+    return `
+    <div class="w-full text-left border border-[#232323] ${isLunas ? 'hover:border-[#59bf83]' : ''} bg-[#080808] p-4 space-y-2.5 ease-out-expo">
       <div class="flex justify-between font-mono-tech text-xs">
         <span class="text-[#5487f5]">${o.idPesanan}</span>
-        <span class="${o.status === 'LUNAS' ? 'text-[#59bf83]' : 'text-[#ffb547]'}">${o.status} ${o.sudahCheckin ? '· CHECKED IN' : ''}</span>
+        <span class="${statusColor}">${o.status} ${o.sudahCheckin ? '· CHECKED IN' : ''}</span>
       </div>
       <div class="font-display text-xl">${o.konser} (${o.jumlah}x)</div>
       <div class="font-mono-tech text-[11px] text-[#a6a6a3]">${o.fasilitas} · ${formatRp(o.totalAkhir)}</div>
-      ${o.kodeEticket ? `<div class="p-2.5 bg-[#121212] border border-[#232323] font-mono-tech text-xs text-[#59bf83]">E-TICKET: ${o.kodeEticket}</div>` : ''}
-    </div>`).join('');
+      ${o.kodeEticket ? `
+        <button onclick="openQrTicketModal(${idx})" class="w-full flex items-center justify-between p-2.5 bg-[#121212] border border-[#232323] hover:border-[#59bf83] font-mono-tech text-xs text-[#59bf83]">
+          <span>E-TICKET: ${o.kodeEticket}</span><span class="text-[10px] text-[#f5f3ee] underline">BUKA QR &rarr;</span>
+        </button>` : ''}
+      ${isPending ? `
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          ${o.snapToken ? `<button onclick="reopenMidtransSnap('${o.snapToken}', '${o.idPesanan}')" class="py-2 bg-[#5487f5] text-[#080808] font-mono-tech text-[11px] uppercase font-bold hover:bg-[#f5f3ee]">Lanjut Bayar</button>` : ''}
+          <button onclick="verifyOrderStatusById('${o.idPesanan}', false, true)" class="py-2 border border-[#ffb547] text-[#ffb547] font-mono-tech text-[11px] uppercase hover:bg-[#ffb547] hover:text-[#080808]">Cek Status</button>
+        </div>` : ''}
+    </div>`;
+  }).join('');
 }
 
-// ==================== 8. ADMIN PANEL ====================
-function openAdminModal() { document.getElementById('admin-modal').classList.remove('hidden'); }
+function openQrTicketModal(idx) {
+  const o = userOrders[idx];
+  if (!o || !o.kodeEticket) return;
+  document.getElementById('qt-status').textContent = o.sudahCheckin ? 'SUDAH CHECK-IN' : 'LIVE QR PASS · LUNAS';
+  document.getElementById('qt-order-id').textContent = `${o.idPesanan} // ${o.tiketId}`;
+  document.getElementById('qt-konser').textContent = `${o.konser} (${o.jumlah}x)`;
+  document.getElementById('qt-fasilitas').textContent = `${o.fasilitas} · ${formatRp(o.totalAkhir)}`;
+  document.getElementById('qt-code').textContent = o.kodeEticket;
+  renderQrInto('qt-qr-box', o.kodeEticket);
+  document.getElementById('qr-ticket-modal').classList.remove('hidden');
+  lockScroll();
+}
+function closeQrTicketModal() {
+  document.getElementById('qr-ticket-modal').classList.add('hidden');
+  unlockScroll();
+}
+
+// ==================== 8. ADMIN COMMAND CENTER (MAP PICKER, CRUD, QR SCANNER) ====================
+let adminMap = null, adminMarker = null, qrScanner = null;
+
+function switchAdminTab(tab) {
+  ['concerts', 'tickets', 'promos', 'checkin'].forEach(t => {
+    const panel = document.getElementById('admin-tab-' + t);
+    if (panel) {
+      panel.classList.toggle('hidden', t !== tab);
+      panel.classList.toggle('grid', t === tab);
+    }
+  });
+  document.querySelectorAll('.admin-tab-btn').forEach(b => {
+    const active = b.dataset.tab === tab;
+    b.className = active
+      ? 'admin-tab-btn font-mono-tech text-xs uppercase px-4 py-2.5 border border-[#f5f3ee] bg-[#f5f3ee] text-[#080808]'
+      : 'admin-tab-btn font-mono-tech text-xs uppercase px-4 py-2.5 border border-[#232323] text-[#a6a6a3] hover:border-[#f5f3ee]';
+  });
+  if (tab === 'concerts' && adminMap) setTimeout(() => adminMap.invalidateSize(), 150);
+  if (tab !== 'checkin') stopQrScanner();
+  if (tab === 'tickets') renderAdminTickets();
+  if (tab === 'promos') loadAdminPromos();
+}
+
+function initAdminPickerMap() {
+  if (typeof L === 'undefined' || adminMap) {
+    if (adminMap) setTimeout(() => adminMap.invalidateSize(), 200);
+    return;
+  }
+  adminMap = L.map('admin-picker-map').setView([-6.9175, 107.6191], 10);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; OSM', maxZoom: 19 }).addTo(adminMap);
+  adminMarker = L.marker([-6.9175, 107.6191]).addTo(adminMap);
+
+  adminMap.on('click', (e) => {
+    const lat = e.latlng.lat.toFixed(5);
+    const lon = e.latlng.lng.toFixed(5);
+    setAdminCoords(lat, lon);
+  });
+  setTimeout(() => adminMap.invalidateSize(), 300);
+}
+
+function setAdminCoords(lat, lon) {
+  document.getElementById('ac-lat').value = lat;
+  document.getElementById('ac-lon').value = lon;
+  document.getElementById('ac-coords-preview').textContent = `${lat}, ${lon}`;
+  if (adminMarker && adminMap) {
+    adminMarker.setLatLng([lat, lon]);
+    adminMap.panTo([lat, lon]);
+  }
+}
+
+function renderAdminAll() {
+  // 1. Concert list
+  const listEl = document.getElementById('admin-concert-list');
+  if (listEl) {
+    listEl.innerHTML = concerts.map(c => `
+      <div class="border border-[#232323] bg-[#101010] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="font-mono-tech text-[11px] text-[#5487f5]">${c.id} · ${c.tanggal} · ${c.kota}</div>
+          <div class="font-display text-xl mt-0.5">${c.nama}</div>
+          <div class="font-mono-tech text-[11px] text-[#a6a6a3]">${c.artis} — ${c.venue}</div>
+        </div>
+        <div class="flex gap-2 shrink-0">
+          <button onclick="editAdminConcert('${c.id}')" class="px-3 py-1.5 border border-[#5487f5] text-[#5487f5] font-mono-tech text-[11px] uppercase hover:bg-[#5487f5] hover:text-[#080808]">Edit</button>
+          <button onclick="deleteAdminConcert('${c.id}')" class="px-3 py-1.5 border border-[#ea4c9b] text-[#ea4c9b] font-mono-tech text-[11px] uppercase hover:bg-[#ea4c9b] hover:text-[#080808]">Hapus</button>
+        </div>
+      </div>`).join('');
+  }
+
+  // 2. Populate Concert dropdowns for Ticket & Promo tabs
+  const ticketSel = document.getElementById('at-konser');
+  const promoSel = document.getElementById('ap-konser');
+  if (ticketSel) {
+    const prev = ticketSel.value;
+    ticketSel.innerHTML = concerts.map(c => `<option value="${c.id}">[${c.id}] ${c.nama}</option>`).join('');
+    if (prev) ticketSel.value = prev;
+  }
+  if (promoSel) {
+    promoSel.innerHTML = `<option value="">Semua Konser</option>` + concerts.map(c => `<option value="${c.id}">[${c.id}] ${c.nama}</option>`).join('');
+  }
+  renderAdminTickets();
+}
+
+function editAdminConcert(id) {
+  const c = concerts.find(x => x.id === id);
+  if (!c) return;
+  document.getElementById('ac-id').value = c.id;
+  document.getElementById('ac-nama').value = c.nama;
+  document.getElementById('ac-artis').value = c.artis;
+  document.getElementById('ac-tgl').value = c.tanggal;
+  document.getElementById('ac-kota').value = c.kota;
+  document.getElementById('ac-venue').value = c.venue;
+  setAdminCoords(c.latitude, c.longitude);
+  document.getElementById('ac-form-title').textContent = `EDIT KONSER (${c.id})`;
+  document.getElementById('ac-cancel-edit').classList.remove('hidden');
+}
+function resetConcertForm() {
+  document.getElementById('ac-id').value = '';
+  document.getElementById('ac-nama').value = '';
+  document.getElementById('ac-artis').value = '';
+  document.getElementById('ac-kota').value = '';
+  document.getElementById('ac-venue').value = '';
+  document.getElementById('ac-form-title').textContent = 'TAMBAH KONSER BARU';
+  document.getElementById('ac-cancel-edit').classList.add('hidden');
+}
+
+async function submitAdminConcert() {
+  const id = document.getElementById('ac-id').value.trim();
+  const msg = document.getElementById('adm-concert-msg');
+  const res = await fetch('/api/admin/concerts', {
+    method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id, nama: document.getElementById('ac-nama').value.trim(),
+      artis: document.getElementById('ac-artis').value.trim(),
+      tanggal: document.getElementById('ac-tgl').value,
+      kota: document.getElementById('ac-kota').value.trim(),
+      venue: document.getElementById('ac-venue').value.trim(),
+      latitude: document.getElementById('ac-lat').value,
+      longitude: document.getElementById('ac-lon').value
+    })
+  });
+  const data = await res.json();
+  msg.className = 'font-mono-tech text-xs ' + (data.ok ? 'text-[#59bf83]' : 'text-[#ea4c9b]');
+  msg.textContent = data.message;
+  if (data.ok) { resetConcertForm(); loadConcerts(); }
+}
+
+async function deleteAdminConcert(id) {
+  if (!confirm(`Hapus konser ${id}?`)) return;
+  const res = await fetch(`/api/admin/concerts?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await res.json();
+  alert(data.message);
+  if (data.ok) loadConcerts();
+}
+
+// --- ADMIN TICKETS ---
+function toggleTicketCategoryFields() {
+  const isVip = document.getElementById('at-kategori').value === 'VIP';
+  document.getElementById('at-vip-fields').classList.toggle('hidden', !isVip);
+  document.getElementById('at-fest-field').classList.toggle('hidden', isVip);
+}
+function renderAdminTickets() {
+  const idKonser = document.getElementById('at-konser')?.value;
+  const c = concerts.find(x => x.id === idKonser);
+  const box = document.getElementById('admin-ticket-list');
+  if (!box) return;
+  if (!c || !c.tickets.length) { box.innerHTML = `<div class="font-mono-tech text-xs text-[#92928f]">Belum ada tiket untuk konser ini.</div>`; return; }
+  box.innerHTML = c.tickets.map(t => `
+    <div class="border border-[#232323] bg-[#101010] p-4 flex items-center justify-between gap-3">
+      <div>
+        <div class="font-mono-tech text-[11px] text-[#ea4c9b]">${t.id} · ${t.kategori}</div>
+        <div class="font-display text-xl">${formatRp(t.harga)} <span class="font-mono-tech text-xs text-[#59bf83]">(Sisa ${t.sisaKuota}/${t.kuotaMaksimal})</span></div>
+        <div class="font-mono-tech text-[11px] text-[#a6a6a3]">${t.fasilitas}</div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="deleteAdminTicket('${t.id}')" class="px-3 py-1.5 border border-[#ea4c9b] text-[#ea4c9b] font-mono-tech text-[11px] uppercase hover:bg-[#ea4c9b] hover:text-[#080808]">Hapus</button>
+      </div>
+    </div>`).join('');
+}
+function resetTicketForm() {
+  document.getElementById('at-id').value = '';
+  document.getElementById('at-form-title').textContent = 'TAMBAH TIKET KONSER';
+  document.getElementById('at-cancel-edit').classList.add('hidden');
+}
+async function submitAdminTicket() {
+  const idTiket = document.getElementById('at-id').value.trim();
+  const msg = document.getElementById('adm-ticket-msg');
+  const res = await fetch('/api/admin/tickets', {
+    method: idTiket ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      idTiket, idKonser: document.getElementById('at-konser').value,
+      kategori: document.getElementById('at-kategori').value,
+      harga: document.getElementById('at-harga').value,
+      kuota: document.getElementById('at-kuota').value,
+      gate: document.getElementById('at-gate').value.trim() || 'Gate 1',
+      kursi: document.getElementById('at-kursi').value.trim() || 'Blok VIP',
+      backstage: String(document.getElementById('at-backstage').checked)
+    })
+  });
+  const data = await res.json();
+  msg.className = 'font-mono-tech text-xs ' + (data.ok ? 'text-[#59bf83]' : 'text-[#ea4c9b]');
+  msg.textContent = data.message;
+  if (data.ok) { resetTicketForm(); loadConcerts(); }
+}
+async function deleteAdminTicket(id) {
+  if (!confirm(`Hapus tiket ${id}?`)) return;
+  const res = await fetch(`/api/admin/tickets?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+  const data = await res.json();
+  alert(data.message);
+  if (data.ok) loadConcerts();
+}
+
+// --- ADMIN PROMOS ---
+async function loadAdminPromos() {
+  const res = await fetch('/api/admin/promos');
+  promos = await res.json();
+  const box = document.getElementById('admin-promo-list');
+  if (!box) return;
+  box.innerHTML = promos.map(p => `
+    <div class="border border-[#232323] bg-[#101010] p-4 flex items-center justify-between gap-3">
+      <div>
+        <div class="font-mono-tech text-xs text-[#ffb547]">${p.kode} · ${p.jenis} (${p.idKonser || 'SEMUA KONSER'})</div>
+        <div class="text-sm text-[#f5f3ee] mt-0.5">${p.deskripsi}</div>
+        <div class="font-mono-tech text-[11px] text-[#92928f]">Terpakai: ${p.terpakai}/${p.maxTiket} · ${p.mulai} s.d. ${p.selesai}</div>
+      </div>
+      <button onclick="deleteAdminPromo('${p.kode}')" class="px-3 py-1.5 border border-[#ea4c9b] text-[#ea4c9b] font-mono-tech text-[11px] uppercase hover:bg-[#ea4c9b] hover:text-[#080808]">Hapus</button>
+    </div>`).join('');
+}
+async function submitAdminPromo() {
+  const msg = document.getElementById('adm-promo-msg');
+  const res = await fetch('/api/admin/promos', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      kode: document.getElementById('ap-kode').value.trim(),
+      jenis: document.getElementById('ap-jenis').value,
+      deskripsi: document.getElementById('ap-desc').value.trim(),
+      idKonser: document.getElementById('ap-konser').value,
+      nilai: document.getElementById('ap-nilai').value,
+      maxTiket: document.getElementById('ap-max').value,
+      mulai: document.getElementById('ap-mulai').value,
+      selesai: document.getElementById('ap-selesai').value
+    })
+  });
+  const data = await res.json();
+  msg.className = 'font-mono-tech text-xs ' + (data.ok ? 'text-[#59bf83]' : 'text-[#ea4c9b]');
+  msg.textContent = data.message;
+  if (data.ok) { document.getElementById('ap-kode').value = ''; document.getElementById('ap-desc').value = ''; loadAdminPromos(); }
+}
+async function deleteAdminPromo(kode) {
+  if (!confirm(`Hapus promo ${kode}?`)) return;
+  const res = await fetch(`/api/admin/promos?kode=${encodeURIComponent(kode)}`, { method: 'DELETE' });
+  const data = await res.json();
+  alert(data.message);
+  if (data.ok) loadAdminPromos();
+}
+
+// --- ADMIN CAMERA QR SCANNER & CHECK-IN ---
+function startQrScanner() {
+  if (typeof Html5Qrcode === 'undefined') return alert('Library QR Scanner belum termuat.');
+  if (qrScanner) return;
+  document.getElementById('qr-reader').innerHTML = '';
+  qrScanner = new Html5Qrcode('qr-reader');
+  qrScanner.start(
+    { facingMode: 'environment' },
+    { fps: 10, qrbox: { width: 200, height: 200 } },
+    (decodedText) => {
+      document.getElementById('adm-eticket').value = decodedText.trim();
+      submitCheckIn();
+      stopQrScanner();
+    }
+  ).then(() => {
+    document.getElementById('btn-start-scan').classList.add('hidden');
+    document.getElementById('btn-stop-scan').classList.remove('hidden');
+  }).catch((err) => {
+    qrScanner = null;
+    document.getElementById('adm-checkin-msg').textContent = 'Kamera tidak tersedia / izin ditolak: ' + err;
+  });
+}
+function stopQrScanner() {
+  if (!qrScanner) return;
+  qrScanner.stop().then(() => { qrScanner.clear(); qrScanner = null; }).catch(() => { qrScanner = null; });
+  document.getElementById('btn-start-scan')?.classList.remove('hidden');
+  document.getElementById('btn-stop-scan')?.classList.add('hidden');
+}
+function scanQrFile(input) {
+  const file = input.files && input.files[0];
+  if (!file || typeof Html5Qrcode === 'undefined') return;
+  const scanner = new Html5Qrcode('qr-reader');
+  scanner.scanFile(file, true).then((decodedText) => {
+    document.getElementById('adm-eticket').value = decodedText.trim();
+    submitCheckIn();
+  }).catch(() => {
+    document.getElementById('adm-checkin-msg').className = 'p-4 border border-[#ea4c9b] bg-[#080808] font-mono-tech text-xs text-[#ea4c9b]';
+    document.getElementById('adm-checkin-msg').textContent = 'QR Code tidak terbaca dari gambar tersebut.';
+  });
+}
 async function submitCheckIn() {
   const kodeEticket = document.getElementById('adm-eticket').value.trim();
   const msg = document.getElementById('adm-checkin-msg');
+  if (!kodeEticket) return;
   const res = await fetch('/api/admin/checkin', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ kodeEticket })
   });
   const data = await res.json();
-  msg.className = 'font-mono-tech text-xs ' + (data.ok ? 'text-[#59bf83]' : 'text-[#ea4c9b]');
-  msg.textContent = data.message;
-}
-async function submitAddConcert() {
-  const msg = document.getElementById('adm-concert-msg');
-  const payload = {
-    id: document.getElementById('ac-id').value.trim(),
-    tanggal: document.getElementById('ac-tgl').value,
-    nama: document.getElementById('ac-nama').value.trim(),
-    artis: document.getElementById('ac-artis').value.trim(),
-    kota: document.getElementById('ac-kota').value.trim(),
-    venue: document.getElementById('ac-venue').value.trim(),
-    latitude: document.getElementById('ac-lat').value.trim(),
-    longitude: document.getElementById('ac-lon').value.trim()
-  };
-  const res = await fetch('/api/admin/concerts', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  const data = await res.json();
-  msg.className = 'font-mono-tech text-xs ' + (data.ok ? 'text-[#59bf83]' : 'text-[#ea4c9b]');
-  msg.textContent = data.ok ? 'Konser tersimpan ke MySQL!' : ('Gagal: ' + (data.message || 'cek input'));
-  if (data.ok) loadConcerts(true);
+  msg.className = 'p-4 border bg-[#080808] font-mono-tech text-xs ' + (data.ok ? 'border-[#59bf83] text-[#59bf83]' : 'border-[#ea4c9b] text-[#ea4c9b]');
+  msg.textContent = `[${kodeEticket}] ${data.message}`;
 }
 
 function toggleAccordion(btn) {
@@ -858,19 +1278,20 @@ function toggleAccordion(btn) {
 // Live countdown
 setInterval(() => {
   const diff = Math.max(0, nextShowTarget - new Date());
-  const d = Math.floor(diff / 86400000);
-  const h = Math.floor((diff % 86400000) / 3600000);
-  const m = Math.floor((diff % 3600000) / 60000);
-  const s = Math.floor((diff % 60000) / 1000);
-  document.getElementById('cd-days').textContent = String(d).padStart(2, '0');
-  document.getElementById('cd-hours').textContent = String(h).padStart(2, '0');
-  document.getElementById('cd-mins').textContent = String(m).padStart(2, '0');
-  document.getElementById('cd-secs').textContent = String(s).padStart(2, '0');
+  const d = Math.floor(diff / 86400000), h = Math.floor((diff % 86400000) / 3600000), m = Math.floor((diff % 3600000) / 60000), s = Math.floor((diff % 60000) / 1000);
+  const elD = document.getElementById('cd-days');
+  if (elD) {
+    elD.textContent = String(d).padStart(2, '0');
+    document.getElementById('cd-hours').textContent = String(h).padStart(2, '0');
+    document.getElementById('cd-mins').textContent = String(m).padStart(2, '0');
+    document.getElementById('cd-secs').textContent = String(s).padStart(2, '0');
+  }
   const clock = document.getElementById('et-clock');
   if (clock) clock.textContent = new Date().toTimeString().substring(0, 8);
 }, 1000);
 
 // Boot
+initMidtransConfig();
 syncUserUI();
 initMap();
-loadConcerts(true);
+loadConcerts();
