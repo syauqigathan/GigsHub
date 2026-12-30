@@ -8,3 +8,4 @@ out/
 build/
 dist/
 .env
+web/WEB-INF/.env

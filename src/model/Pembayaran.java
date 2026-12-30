@@ -19,14 +19,12 @@ public class Pembayaran {
 
         if (idPembayaran == null || idPembayaran.trim().isEmpty()) {
             throw new IllegalArgumentException(
-                "ID pembayaran tidak boleh kosong"
-            );
+                    "ID pembayaran tidak boleh kosong");
         }
 
         if (pesanan == null) {
             throw new IllegalArgumentException(
-                "Pesanan tidak boleh kosong"
-            );
+                    "Pesanan tidak boleh kosong");
         }
 
         this.idPembayaran = idPembayaran;
@@ -72,34 +70,29 @@ public class Pembayaran {
 
         if (metode == null) {
             throw new IllegalArgumentException(
-                "Metode pembayaran tidak boleh kosong"
-            );
+                    "Metode pembayaran tidak boleh kosong");
         }
 
         if (kodeEticket != null && !kodeEticket.isEmpty()) {
             throw new IllegalStateException(
-                "Pembayaran sudah diselesaikan"
-            );
+                    "Pembayaran sudah diselesaikan");
         }
 
         if ("DIBATALKAN".equalsIgnoreCase(pesanan.getStatusPesanan())) {
             throw new IllegalStateException(
-                "Pesanan sudah dibatalkan"
-            );
+                    "Pesanan sudah dibatalkan");
         }
 
         if (pesanan.cekSudahKadaluarsa()) {
             throw new IllegalStateException(
-                "Pesanan sudah kedaluwarsa"
-            );
+                    "Pesanan sudah kedaluwarsa");
         }
 
         this.metode = metode;
 
         this.referensiGateway = metode.prosesPembayaran(
-            idPembayaran,
-            totalAkhir
-        );
+                idPembayaran,
+                totalAkhir);
 
         // Membuat e-ticket dan melunasi pesanan setelah pembayaran berhasil
         if ("BERHASIL".equalsIgnoreCase(
@@ -121,9 +114,9 @@ public class Pembayaran {
 
             kodeEticket = "ETK-" +
                     UUID.randomUUID()
-                    .toString()
-                    .substring(0, 8)
-                    .toUpperCase();
+                            .toString()
+                            .substring(0, 8)
+                            .toUpperCase();
         }
 
         return kodeEticket;
@@ -138,7 +131,7 @@ public class Pembayaran {
 
         if (metode == null ||
                 !"BERHASIL".equalsIgnoreCase(
-                    metode.getStatusValidasi())) {
+                        metode.getStatusValidasi())) {
             return false;
         }
 
@@ -184,8 +177,7 @@ public class Pembayaran {
     public void setTotalAkhir(double totalAkhir) {
         if (totalAkhir < 0) {
             throw new IllegalArgumentException(
-                "Total akhir tidak boleh negatif"
-            );
+                    "Total akhir tidak boleh negatif");
         }
         this.totalAkhir = totalAkhir;
     }

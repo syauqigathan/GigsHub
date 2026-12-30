@@ -52,14 +52,21 @@ public class GigsHubApp {
 
             int pilih = bacaInt("Pilih menu: ");
             switch (pilih) {
-                case 1 -> prosesLogin();
-                case 2 -> prosesRegisterPembeli();
-                case 3 -> prosesRegisterAdmin();
-                case 0 -> {
+                case 1:
+                    prosesLogin();
+                    break;
+                case 2:
+                    prosesRegisterPembeli();
+                    break;
+                case 3:
+                    prosesRegisterAdmin();
+                    break;
+                case 0:
                     System.out.println("Terima kasih telah menggunakan GigsHub!");
                     return;
-                }
-                default -> System.out.println("Pilihan tidak valid.");
+                default:
+                    System.out.println("Pilihan tidak valid.");
+                    break;
             }
         }
     }
@@ -135,19 +142,29 @@ public class GigsHubApp {
 
             int pilih = bacaInt("Pilih menu: ");
             switch (pilih) {
-                case 1 -> menuKelolaKonser();
-                case 2 -> menuKelolaTiket();
-                case 3 -> menuKelolaPromo();
-                case 4 -> prosesCheckInGate();
-                case 5 -> {
+                case 1:
+                    menuKelolaKonser();
+                    break;
+                case 2:
+                    menuKelolaTiket();
+                    break;
+                case 3:
+                    menuKelolaPromo();
+                    break;
+                case 4:
+                    prosesCheckInGate();
+                    break;
+                case 5: {
                     int total = kelolaPesanan.batalkanOtomatisKadaluarsa();
                     System.out.println("Pesanan kadaluarsa yang dibatalkan: " + total);
+                    break;
                 }
-                case 0 -> {
+                case 0:
                     System.out.println("Logout berhasil.");
                     return;
-                }
-                default -> System.out.println("Pilihan tidak valid.");
+                default:
+                    System.out.println("Pilihan tidak valid.");
+                    break;
             }
         }
     }
@@ -163,8 +180,10 @@ public class GigsHubApp {
 
             int pilih = bacaInt("Pilih: ");
             switch (pilih) {
-                case 1 -> tampilkanSemuaKonser();
-                case 2 -> {
+                case 1:
+                    tampilkanSemuaKonser();
+                    break;
+                case 2: {
                     String id = bacaTeks("ID Konser (mis. KSR-003) : ");
                     String nama = bacaTeks("Nama Konser              : ");
                     String artis = bacaTeks("Artis                    : ");
@@ -175,8 +194,9 @@ public class GigsHubApp {
                     double lon = bacaDouble("Longitude                : ");
                     boolean ok = kelolaKonser.tambah(new Konser(id, nama, artis, tgl, kota, alamat, lat, lon));
                     System.out.println(ok ? "Konser berhasil ditambahkan." : "Gagal menambah konser.");
+                    break;
                 }
-                case 3 -> {
+                case 3: {
                     String id = bacaTeks("ID Konser yang diubah    : ");
                     if (kelolaKonser.cariById(id) == null) {
                         System.out.println("Konser tidak ditemukan.");
@@ -191,15 +211,18 @@ public class GigsHubApp {
                     double lon = bacaDouble("Longitude baru           : ");
                     boolean ok = kelolaKonser.ubah(new Konser(id, nama, artis, tgl, kota, alamat, lat, lon));
                     System.out.println(ok ? "Konser berhasil diubah." : "Gagal mengubah konser.");
+                    break;
                 }
-                case 4 -> {
+                case 4: {
                     String id = bacaTeks("ID Konser yang dihapus: ");
                     System.out.println(kelolaKonser.hapus(id) ? "Konser dihapus." : "Gagal menghapus konser.");
+                    break;
                 }
-                case 0 -> {
+                case 0:
                     return;
-                }
-                default -> System.out.println("Pilihan tidak valid.");
+                default:
+                    System.out.println("Pilihan tidak valid.");
+                    break;
             }
         }
     }
@@ -214,7 +237,7 @@ public class GigsHubApp {
 
             int pilih = bacaInt("Pilih: ");
             switch (pilih) {
-                case 1 -> {
+                case 1: {
                     List<Tiket> daftar = kelolaTiket.lihatSemua();
                     if (daftar.isEmpty()) {
                         System.out.println("Belum ada data tiket.");
@@ -226,8 +249,9 @@ public class GigsHubApp {
                                     t.getFasilitasKhusus());
                         }
                     }
+                    break;
                 }
-                case 2 -> {
+                case 2: {
                     tampilkanSemuaKonser();
                     String idKonser = bacaTeks("ID Konser       : ");
                     Konser k = kelolaKonser.cariById(idKonser);
@@ -250,15 +274,18 @@ public class GigsHubApp {
                         tiket = new TiketFestival(idTiket, k, harga, kuota, gate);
                     }
                     System.out.println(kelolaTiket.tambah(tiket) ? "Tiket ditambahkan." : "Gagal menambah tiket.");
+                    break;
                 }
-                case 3 -> {
+                case 3: {
                     String id = bacaTeks("ID Tiket yang dihapus: ");
                     System.out.println(kelolaTiket.hapus(id) ? "Tiket dihapus." : "Gagal menghapus tiket.");
+                    break;
                 }
-                case 0 -> {
+                case 0:
                     return;
-                }
-                default -> System.out.println("Pilihan tidak valid.");
+                default:
+                    System.out.println("Pilihan tidak valid.");
+                    break;
             }
         }
     }
@@ -273,13 +300,14 @@ public class GigsHubApp {
 
             int pilih = bacaInt("Pilih: ");
             switch (pilih) {
-                case 1 -> {
+                case 1: {
                     for (Promosi p : kelolaPromo.lihatSemua()) {
                         System.out.printf("[%s] %s | Terpakai: %d/%d%n",
                                 p.getKodePromo(), p.getDeskripsi(), p.getTiketTerpakai(), p.getMaxTiketPromo());
                     }
+                    break;
                 }
-                case 2 -> {
+                case 2: {
                     String kode = bacaTeks("Kode Promo                 : ").toUpperCase();
                     String desc = bacaTeks("Deskripsi                  : ");
                     String idKonser = bacaTeks("ID Konser (kosong = semua) : ");
@@ -300,15 +328,18 @@ public class GigsHubApp {
                         promo = new PromoPotonganTetap(kode, desc, idKonser, max, mulai, selesai, nominal);
                     }
                     System.out.println(kelolaPromo.tambah(promo) ? "Promo ditambahkan." : "Gagal menambah promo.");
+                    break;
                 }
-                case 3 -> {
+                case 3: {
                     String kode = bacaTeks("Kode Promo yang dihapus: ");
                     System.out.println(kelolaPromo.hapus(kode) ? "Promo dihapus." : "Gagal menghapus promo.");
+                    break;
                 }
-                case 0 -> {
+                case 0:
                     return;
-                }
-                default -> System.out.println("Pilihan tidak valid.");
+                default:
+                    System.out.println("Pilihan tidak valid.");
+                    break;
             }
         }
     }
@@ -333,8 +364,10 @@ public class GigsHubApp {
 
             int pilih = bacaInt("Pilih menu: ");
             switch (pilih) {
-                case 1 -> tampilkanKonserDanTiket();
-                case 2 -> {
+                case 1:
+                    tampilkanKonserDanTiket();
+                    break;
+                case 2: {
                     List<Konser> terdekat = kelolaKonser.cariKonserTerdekat(pembeli.getLatitude(), pembeli.getLongitude());
                     System.out.println("\n--- KONSER TERDEKAT DARI " + pembeli.getKotaDomisili().toUpperCase() + " ---");
                     for (Konser k : terdekat) {
@@ -342,15 +375,23 @@ public class GigsHubApp {
                         System.out.printf("[%s] %s (%s) - %.1f km%n",
                                 k.getIdKonser(), k.getNamaKonser(), k.getKota(), jarak);
                     }
+                    break;
                 }
-                case 3 -> prosesPesanTiket(pembeli);
-                case 4 -> prosesBayarPesanan(pembeli);
-                case 5 -> tampilkanPesananPembeli(pembeli);
-                case 0 -> {
+                case 3:
+                    prosesPesanTiket(pembeli);
+                    break;
+                case 4:
+                    prosesBayarPesanan(pembeli);
+                    break;
+                case 5:
+                    tampilkanPesananPembeli(pembeli);
+                    break;
+                case 0:
                     System.out.println("Logout berhasil.");
                     return;
-                }
-                default -> System.out.println("Pilihan tidak valid.");
+                default:
+                    System.out.println("Pilihan tidak valid.");
+                    break;
             }
         }
     }
